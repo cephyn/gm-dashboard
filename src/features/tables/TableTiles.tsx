@@ -36,6 +36,7 @@ export function TableTiles() {
             return (
               <article
                 key={table.id}
+                id={`item-${table.id}`}
                 data-testid={`table-tile-${table.id}`}
                 className="table-tile"
               >

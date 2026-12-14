@@ -50,7 +50,11 @@ export function Sidebar() {
 
   const handleResultClick = (result: SearchResult) => {
     if (result.kind === "table") {
-      dispatch({ type: "ADD_ACTIVE_TABLE", tableId: result.id });
+      if (document.session.activeTableIds.includes(result.id)) {
+        revealItem(result.id);
+      } else {
+        dispatch({ type: "ADD_ACTIVE_TABLE", tableId: result.id });
+      }
     } else if (result.kind === "creature") {
       dispatch({ type: "OPEN_CREATURE_TAB", creatureId: result.id });
     } else {

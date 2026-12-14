@@ -132,8 +132,16 @@ export function DashboardProvider({
     void appWindow
       .onCloseRequested(async (event) => {
         event.preventDefault();
-        await flushPendingSave();
-        await appWindow.destroy();
+        try {
+          await flushPendingSave();
+        } catch (error) {
+          setLoadError(errorMessage(error));
+        }
+        try {
+          await appWindow.destroy();
+        } catch (error) {
+          setLoadError(errorMessage(error));
+        }
       })
       .then((stop) => {
         if (cancelled) {

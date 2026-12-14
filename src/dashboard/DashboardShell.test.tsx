@@ -148,6 +148,36 @@ describe("DashboardShell", () => {
     expect(screen.queryByText("No matches.")).not.toBeInTheDocument();
   });
 
+  it("reveals the existing tile when a search result for an active table is clicked", async () => {
+    const initial = sampleDocument();
+    initial.session.activeTableIds = ["table-1"];
+    const { readDocument } = renderWithDashboard(<DashboardShell />, initial);
+    const input = await screen.findByLabelText(SEARCH_LABEL);
+    const scrollMock = vi.mocked(Element.prototype.scrollIntoView);
+    scrollMock.mockClear();
+    const beforeClick = readDocument();
+
+    fireEvent.change(input, { target: { value: "Loot" } });
+    vi.useFakeTimers();
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Random Table" })).getByRole(
+        "button",
+        { name: /Loot Table/ },
+      ),
+    );
+    const tile = document.getElementById("item-table-1");
+    expect(tile).not.toBeNull();
+    expect(tile).toBe(screen.getByTestId("table-tile-table-1"));
+    expect(tile).toHaveClass("flash");
+    expect(scrollMock).toHaveBeenCalled();
+    expect(readDocument()).toEqual(beforeClick);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(tile).not.toHaveClass("flash");
+    vi.useRealTimers();
+  });
+
   it("groups search results by feature label in registry order", async () => {
     const document = createEmptyDocument();
     document.library.tables = [createRandomTable({ id: "t1", name: "Goblin Loot" })];
