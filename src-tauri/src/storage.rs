@@ -81,6 +81,8 @@ pub struct Creature {
     pub id: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub system: Option<String>,
     pub tags: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -393,6 +395,7 @@ mod tests {
                 creatures: vec![Creature {
                     id: "creature-1".to_string(),
                     name: "Goblin".to_string(),
+                    library: Some("Monsters".to_string()),
                     system: Some("D&D".to_string()),
                     tags: vec!["humanoid".to_string()],
                     max_hp: Some(7.0),
@@ -472,6 +475,25 @@ mod tests {
         let doc = sample_document();
         save_to_path(&path, &doc).unwrap();
         assert_eq!(load_from_path(&path), LoadOutcome::Ok { document: doc });
+    }
+
+    #[test]
+    fn creature_library_round_trips_and_omits_none() {
+        let dir = test_dir("creature-library");
+        let path = dir.join("app-data.json");
+        let doc = sample_document();
+        save_to_path(&path, &doc).unwrap();
+        assert_eq!(load_from_path(&path), LoadOutcome::Ok { document: doc });
+
+        let mut json = serde_json::to_value(sample_document()).unwrap();
+        json["library"]["creatures"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("library");
+        let no_library: AppDocument = serde_json::from_value(json).unwrap();
+        assert_eq!(no_library.library.creatures[0].library, None);
+        let value = serde_json::to_value(&no_library).unwrap();
+        assert!(value["library"]["creatures"][0].get("library").is_none());
     }
 
     #[test]

@@ -21,6 +21,7 @@ export type CreatureField = {
 export type Creature = {
   id: string;
   name: string;
+  library?: string;
   system?: string;
   tags: string[];
   maxHp?: number;
