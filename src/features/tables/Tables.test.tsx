@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { activeSession, createEmptyDocument, createRandomTable } from "../../dashboard/document";
 import type { AppDocument, RandomTable } from "../../dashboard/types";
@@ -18,6 +18,18 @@ async function waitForLoad() {
     await Promise.resolve();
     await Promise.resolve();
   });
+}
+
+function makeCsvFile(name: string, text: string): File {
+  return new File([text], name, { type: "text/csv" });
+}
+
+function selectCsvFiles(input: HTMLElement, files: File[]): void {
+  Object.defineProperty(input, "files", {
+    value: files,
+    configurable: true,
+  });
+  fireEvent.change(input);
 }
 
 afterEach(() => {
@@ -342,5 +354,127 @@ describe("Random tables", () => {
     expect(
       screen.getByRole("button", { name: "Edit New Name" }),
     ).toBeInTheDocument();
+  });
+
+  it("imports multiple CSV tables by filename and resets the file input", async () => {
+    const { readDocument } = renderWithDashboard(
+      <TableSidebarPanel onClose={() => {}} />,
+      createEmptyDocument(),
+    );
+    await waitForLoad();
+
+    const input = screen.getByLabelText("Import tables CSV file");
+    selectCsvFiles(input, [
+      makeCsvFile("Loot.csv", "text,weight\nGold,2"),
+      makeCsvFile("Weather.csv", "Rain\nSun"),
+    ]);
+
+    await waitFor(() => expect(readDocument().library.tables).toHaveLength(2));
+    const tables = readDocument().library.tables;
+    expect(tables.map((table) => table.name)).toEqual(["Loot", "Weather"]);
+    expect(
+      tables[0].entries.map(({ text, weight }) => ({ text, weight })),
+    ).toEqual([{ text: "Gold", weight: 2 }]);
+    expect(
+      tables[1].entries.map(({ text, weight }) => ({ text, weight })),
+    ).toEqual([
+      { text: "Rain", weight: 1 },
+      { text: "Sun", weight: 1 },
+    ]);
+    expect(screen.getByRole("status")).toHaveTextContent("Imported 2 CSV files.");
+    expect((input as HTMLInputElement).value).toBe("");
+  });
+
+  it("shows import errors and blocks the whole selection", async () => {
+    const { readDocument } = renderWithDashboard(
+      <TableSidebarPanel onClose={() => {}} />,
+      createEmptyDocument(),
+    );
+    await waitForLoad();
+    const input = screen.getByLabelText("Import tables CSV file");
+
+    selectCsvFiles(input, [
+      makeCsvFile("Good.csv", "Goblin"),
+      makeCsvFile("Bad.csv", "text,weight\nGoblin,0"),
+    ]);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Bad\.csv/i);
+    expect(alert).toHaveTextContent(/row 2/i);
+    expect(alert).toHaveTextContent(/weight/i);
+    expect(readDocument().library.tables).toHaveLength(0);
+
+    selectCsvFiles(input, [
+      makeCsvFile("Loot.csv", "Gold"),
+      makeCsvFile("loot.csv", "Gem"),
+    ]);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /Multiple files use the table name "Loot"/i,
+      ),
+    );
+    expect(readDocument().library.tables).toHaveLength(0);
+  });
+
+  it("asks before replacing or appending an existing table", async () => {
+    const loot = createRandomTable({
+      id: "loot-1",
+      name: "Loot",
+      description: "Old description",
+      tags: ["old"],
+      entries: [{ id: "old-1", text: "Old", weight: 1 }],
+    });
+    const document = documentWithTables(loot);
+    activeSession(document).activeTableIds = ["loot-1"];
+    activeSession(document).tableResults = {
+      "loot-1": { entryId: "old-1", text: "Old", rolledAt: 123 },
+    };
+    const { readDocument } = renderWithDashboard(
+      <>
+        <TableSidebarPanel onClose={() => {}} />
+        <TableTiles />
+      </>,
+      document,
+    );
+    await waitForLoad();
+    const input = screen.getByLabelText("Import tables CSV file");
+
+    selectCsvFiles(input, [makeCsvFile("loot.csv", "text,weight\nGem,2")]);
+    let dialog = await screen.findByRole("dialog", {
+      name: "Name already exists",
+    });
+    expect(within(dialog).getByLabelText("loot action")).toHaveValue("replace");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(readDocument().library.tables[0].entries).toHaveLength(1);
+    expect(activeSession(readDocument()).tableResults["loot-1"].text).toBe("Old");
+
+    selectCsvFiles(input, [makeCsvFile("loot.csv", "text,weight\nGem,2")]);
+    dialog = await screen.findByRole("dialog", { name: "Name already exists" });
+    fireEvent.change(within(dialog).getByLabelText("loot action"), {
+      target: { value: "append" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    let imported = readDocument().library.tables[0];
+    expect(imported).toMatchObject({
+      id: "loot-1",
+      name: "Loot",
+      description: "Old description",
+      tags: ["old"],
+    });
+    expect(imported.entries.map((entry) => entry.text)).toEqual(["Old", "Gem"]);
+    expect(activeSession(readDocument()).tableResults["loot-1"].text).toBe("Old");
+
+    selectCsvFiles(input, [makeCsvFile("loot.csv", "text,weight\nGem,2")]);
+    dialog = await screen.findByRole("dialog", { name: "Name already exists" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import" }));
+
+    imported = readDocument().library.tables[0];
+    expect(imported.id).toBe("loot-1");
+    expect(imported.entries.map((entry) => entry.text)).toEqual(["Gem"]);
+    expect(activeSession(readDocument()).activeTableIds).toEqual(["loot-1"]);
+    expect(activeSession(readDocument()).tableResults).toEqual({});
+    expect(screen.getByTestId("table-tile-loot-1")).toBeInTheDocument();
   });
 });

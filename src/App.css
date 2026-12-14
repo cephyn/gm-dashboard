@@ -313,6 +313,36 @@ select {
   font-size: 0.95rem;
 }
 
+.sidebar-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.import-status {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.import-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.import-conflict__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.import-conflict__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .sidebar-panel form,
 .workspace-dialog,
 .timer-editor,
