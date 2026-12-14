@@ -1,6 +1,10 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createEmptyDocument, createTimer } from "../../dashboard/document";
+import {
+  createEmptyDocument,
+  createIncrementalTimer,
+  createTimer,
+} from "../../dashboard/document";
 import type { AppDocument, Timer } from "../../dashboard/types";
 import { renderWithDashboard } from "../../test/renderWithDashboard";
 import { playChime } from "./chime";
@@ -11,6 +15,12 @@ function documentWithTimers(...timers: Timer[]): AppDocument {
   const document = createEmptyDocument();
   document.session.timers = timers;
   return document;
+}
+
+function incrementalValues(document: AppDocument): Array<number | undefined> {
+  return document.session.timers.map((timer) =>
+    timer.type === "incremental" ? timer.value : undefined,
+  );
 }
 
 async function waitForLoad() {
@@ -96,6 +106,194 @@ afterEach(() => {
 });
 
 describe("Timers", () => {
+  it("creates a timer group and adjusts all its timers at once", async () => {
+    const { readDocument } = renderWithDashboard(
+      <>
+        <TimerSidebarPanel onClose={() => {}} />
+        <TimerStrip />
+      </>,
+      createEmptyDocument(),
+    );
+    await waitForLoad();
+
+    fireEvent.change(screen.getByLabelText("Timer name"), { target: { value: "Kobold" } });
+    fireEvent.change(screen.getByLabelText("Timer type"), { target: { value: "incremental" } });
+    fireEvent.change(screen.getByLabelText("Starting value"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText("Group"), { target: { value: "__new__" } });
+    fireEvent.change(screen.getByLabelText("New group name"), { target: { value: "Initiative" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
+
+    const groupId = readDocument().session.timerGroups[0].id;
+    expect(readDocument().session.timerGroups).toEqual([
+      { id: groupId, name: "Initiative" },
+    ]);
+    expect(readDocument().session.timers[0]).toMatchObject({ groupId });
+
+    fireEvent.change(screen.getByLabelText("Timer name"), { target: { value: "Goblin" } });
+    fireEvent.change(screen.getByLabelText("Timer type"), { target: { value: "incremental" } });
+    fireEvent.change(screen.getByLabelText("Starting value"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("Group"), { target: { value: groupId } });
+    fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
+
+    const group = screen.getByRole("region", { name: "Initiative" });
+    const increaseAll = within(group).getByRole("button", { name: "Increase all" });
+    const decreaseAll = within(group).getByRole("button", { name: "Decrease all" });
+    expect(decreaseAll).toBeEnabled();
+
+    fireEvent.click(increaseAll);
+    expect(within(group).getByText("3")).toBeInTheDocument();
+    expect(within(group).getByText("1")).toBeInTheDocument();
+    expect(incrementalValues(readDocument())).toEqual([3, 1]);
+
+    fireEvent.click(decreaseAll);
+    expect(incrementalValues(readDocument())).toEqual([2, 0]);
+    expect(within(group).getByText("2")).toBeInTheDocument();
+    expect(within(group).getByText("0")).toBeInTheDocument();
+
+    const kobold = readDocument().session.timers[0];
+    const koboldCard = document.getElementById(`item-${kobold.id}`) as HTMLElement;
+    fireEvent.click(within(koboldCard).getByRole("button", { name: "Increase" }));
+    expect(incrementalValues(readDocument())).toEqual([3, 0]);
+
+    fireEvent.click(decreaseAll);
+    fireEvent.click(decreaseAll);
+    expect(incrementalValues(readDocument())).toEqual([1, 0]);
+    fireEvent.click(decreaseAll);
+    expect(incrementalValues(readDocument())).toEqual([0, 0]);
+    expect(decreaseAll).toBeDisabled();
+  });
+
+  it("validates a new group name and reuses an existing group name", async () => {
+    const doc = createEmptyDocument();
+    doc.session.timerGroups = [{ id: "g1", name: "Initiative" }];
+    const { readDocument } = renderWithDashboard(
+      <TimerSidebarPanel onClose={() => {}} />,
+      doc,
+    );
+    await waitForLoad();
+
+    fireEvent.change(screen.getByLabelText("Timer name"), { target: { value: "Kobold" } });
+    fireEvent.change(screen.getByLabelText("Timer type"), { target: { value: "incremental" } });
+    fireEvent.change(screen.getByLabelText("Group"), { target: { value: "__new__" } });
+    fireEvent.change(screen.getByLabelText("New group name"), { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/group name/i);
+    expect(readDocument().session.timers).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText("New group name"), {
+      target: { value: " initiative " },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
+    expect(readDocument().session.timerGroups).toEqual([{ id: "g1", name: "Initiative" }]);
+    expect(readDocument().session.timers[0]).toMatchObject({ groupId: "g1" });
+  });
+
+  it("moves an incremental timer to a new group and prunes an empty group", async () => {
+    const doc = createEmptyDocument();
+    doc.session.timerGroups = [{ id: "g1", name: "Initiative" }];
+    doc.session.timers = [{ ...createIncrementalTimer("Kobold", 1, "g1"), id: "kobald" }];
+    const { readDocument } = renderWithDashboard(<TimerStrip />, doc);
+    await waitForLoad();
+
+    expect(screen.getByRole("region", { name: "Initiative" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("article")).getByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit timer" });
+    expect(within(dialog).getByLabelText("Group")).toHaveValue("g1");
+    fireEvent.change(within(dialog).getByLabelText("Group"), { target: { value: "__new__" } });
+    fireEvent.change(within(dialog).getByLabelText("New group name"), {
+      target: { value: "Turns" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    const newGroupId = readDocument().session.timerGroups[0].id;
+    expect(readDocument().session.timerGroups).toEqual([{ id: newGroupId, name: "Turns" }]);
+    expect(readDocument().session.timers[0]).toMatchObject({
+      id: "kobald",
+      groupId: newGroupId,
+      value: 1,
+    });
+    expect(screen.queryByRole("region", { name: "Initiative" })).not.toBeInTheDocument();
+    const group = screen.getByRole("region", { name: "Turns" });
+    fireEvent.click(within(group).getByRole("button", { name: "Remove" }));
+    expect(readDocument().session.timers).toHaveLength(0);
+    expect(readDocument().session.timerGroups).toEqual([]);
+  });
+
+  it("creates and adjusts an incremental timer without going below zero", async () => {
+    const { readDocument } = renderWithDashboard(
+      <>
+        <TimerSidebarPanel onClose={() => {}} />
+        <TimerStrip />
+      </>,
+      createEmptyDocument(),
+    );
+    await waitForLoad();
+
+    fireEvent.change(screen.getByLabelText("Timer name"), { target: { value: "Rounds" } });
+    fireEvent.change(screen.getByLabelText("Timer type"), { target: { value: "incremental" } });
+    fireEvent.change(screen.getByLabelText("Starting value"), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
+
+    const timer = screen.getByRole("article");
+    expect(within(timer).getByText("2")).toBeInTheDocument();
+    expect(within(timer).queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
+    fireEvent.click(within(timer).getByRole("button", { name: "Decrease" }));
+    fireEvent.click(within(timer).getByRole("button", { name: "Decrease" }));
+    expect(within(timer).getByText("0")).toBeInTheDocument();
+    expect(within(timer).getByRole("button", { name: "Decrease" })).toBeDisabled();
+    fireEvent.click(within(timer).getByRole("button", { name: "Increase" }));
+    expect(within(timer).getByText("1")).toBeInTheDocument();
+    fireEvent.click(within(timer).getByRole("button", { name: "Reset" }));
+    expect(within(timer).getByText("2")).toBeInTheDocument();
+    expect(readDocument().session.timers[0]).toMatchObject({
+      type: "incremental", initialValue: 2, value: 2,
+    });
+  });
+
+  it("creates an incremental timer from the strip and edits its starting value", async () => {
+    const { readDocument } = renderWithDashboard(<TimerStrip />, createEmptyDocument());
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: "+ Timer" }));
+    fireEvent.change(screen.getByLabelText("Timer name"), { target: { value: "Turns" } });
+    fireEvent.change(screen.getByLabelText("Timer type"), { target: { value: "incremental" } });
+    fireEvent.change(screen.getByLabelText("Starting value"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Group"), { target: { value: "__new__" } });
+    fireEvent.change(screen.getByLabelText("New group name"), { target: { value: "Rounds" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const groupId = readDocument().session.timerGroups[0].id;
+    expect(readDocument().session.timerGroups).toEqual([{ id: groupId, name: "Rounds" }]);
+    expect(readDocument().session.timers[0]).toMatchObject({ groupId });
+    const timer = screen.getByRole("article");
+    fireEvent.click(within(timer).getByRole("button", { name: "Increase" }));
+    fireEvent.click(within(timer).getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Timer name"), { target: { value: "Round count" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(within(timer).getByText("4")).toBeInTheDocument();
+    fireEvent.click(within(timer).getByRole("button", { name: "Edit" }));
+    fireEvent.change(screen.getByLabelText("Starting value"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(within(timer).getByText("5")).toBeInTheDocument();
+  });
+
+  it.each(["", "-1", "1.5", "9007199254740992"])(
+    "rejects the invalid incremental starting value %j",
+    async (value) => {
+      const { readDocument } = renderWithDashboard(
+        <TimerSidebarPanel onClose={() => {}} />,
+        createEmptyDocument(),
+      );
+      await waitForLoad();
+      fireEvent.change(screen.getByLabelText("Timer name"), { target: { value: "Rounds" } });
+      fireEvent.change(screen.getByLabelText("Timer type"), { target: { value: "incremental" } });
+      fireEvent.change(screen.getByLabelText("Starting value"), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
+      expect(screen.getByRole("alert")).toHaveTextContent(/non-negative whole number/i);
+      expect(readDocument().session.timers).toHaveLength(0);
+    },
+  );
+
   it("adds a timer from the sidebar form, shows it in the strip, and clears the form", async () => {
     const onClose = vi.fn();
     const { readDocument } = renderWithDashboard(

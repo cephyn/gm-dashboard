@@ -30,7 +30,7 @@ export type Creature = {
 
 export type TimerStatus = "idle" | "running" | "paused" | "finished";
 
-export type Timer = {
+type TimerBase = {
   id: string;
   name: string;
   durationMs: number;
@@ -38,6 +38,20 @@ export type Timer = {
   status: TimerStatus;
   endsAt?: number;
   muted: boolean;
+};
+
+export type ClockTimer = TimerBase & { type?: "clock" };
+export type IncrementalTimer = TimerBase & {
+  type: "incremental";
+  initialValue: number;
+  value: number;
+  groupId?: string;
+};
+export type Timer = ClockTimer | IncrementalTimer;
+
+export type TimerGroup = {
+  id: string;
+  name: string;
 };
 
 export type HealthTracker = {
@@ -57,8 +71,19 @@ export type RollResult = {
   rolledAt: number;
 };
 
+export type PanelSizes = {
+  sidebarWidth?: number;
+  topHeight?: number;
+  rightWidth?: number;
+  drawerHeight?: number;
+};
+
+export type PanelSizeKey = keyof PanelSizes;
+
 export type SessionState = {
   timers: Timer[];
+  timerGroups: TimerGroup[];
+  panelSizes: PanelSizes;
   activeTableIds: string[];
   tableResults: Record<string, RollResult>;
   trackers: HealthTracker[];

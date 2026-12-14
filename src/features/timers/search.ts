@@ -15,7 +15,9 @@ export function searchTimers(document: AppDocument, query: SearchQuery): SearchR
       kind: "timer",
       id: timer.id,
       title: timer.name,
-      subtitle: formatDuration(timerRemainingMs(timer, now)),
+      subtitle: timer.type === "incremental"
+        ? String(timer.value)
+        : formatDuration(timerRemainingMs(timer, now)),
       nameMatch: matchesName(query.tokens, timer.name),
     }));
 }

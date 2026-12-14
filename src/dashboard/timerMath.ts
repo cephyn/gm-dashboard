@@ -2,6 +2,13 @@ import type { Timer } from "./types";
 
 export const ADJUST_STEP_MS = 10_000;
 
+export function parseInitialValue(input: string): number | null {
+  const trimmed = input.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const value = Number(trimmed);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
 export function timerRemainingMs(timer: Timer, now: number): number {
   if (timer.status === "running" && timer.endsAt !== undefined) {
     return Math.max(0, timer.endsAt - now);

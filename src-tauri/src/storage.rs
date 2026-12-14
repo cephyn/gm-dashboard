@@ -25,6 +25,10 @@ pub struct Library {
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub timers: Vec<Timer>,
+    #[serde(default)]
+    pub timer_groups: Vec<TimerGroup>,
+    #[serde(default)]
+    pub panel_sizes: PanelSizes,
     pub active_table_ids: Vec<String>,
     pub table_results: HashMap<String, RollResult>,
     pub trackers: Vec<HealthTracker>,
@@ -93,12 +97,47 @@ pub struct HealthTracker {
 pub struct Timer {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<TimerType>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub initial_value: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_id: Option<String>,
     pub duration_ms: u64,
     pub remaining_ms: u64,
     pub status: TimerStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ends_at: Option<u64>,
     pub muted: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TimerType {
+    Clock,
+    Incremental,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TimerGroup {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelSizes {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar_width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top_height: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right_width: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawer_height: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -295,12 +334,17 @@ mod tests {
                 timers: vec![Timer {
                     id: "timer-1".to_string(),
                     name: "Round".to_string(),
+                    r#type: None,
+                    initial_value: None,
+                    value: None,
+                    group_id: None,
                     duration_ms: 60_000,
                     remaining_ms: 45_000,
                     status: TimerStatus::Running,
                     ends_at: Some(1_700_000_000_000),
                     muted: true,
                 }],
+                timer_groups: vec![],
                 active_table_ids: vec!["table-1".to_string()],
                 table_results: HashMap::from([(
                     "table-1".to_string(),
@@ -320,6 +364,12 @@ mod tests {
                     note: "poisoned".to_string(),
                     creature_id: Some("creature-1".to_string()),
                 }],
+                panel_sizes: PanelSizes {
+                    sidebar_width: Some(280),
+                    top_height: Some(140),
+                    right_width: Some(320),
+                    drawer_height: Some(220),
+                },
                 open_creature_ids: vec!["creature-1".to_string()],
                 active_creature_tab_id: Some("creature-1".to_string()),
                 stat_block_drawer_expanded: true,
@@ -343,6 +393,45 @@ mod tests {
         let doc = sample_document();
         save_to_path(&path, &doc).unwrap();
         assert_eq!(load_from_path(&path), LoadOutcome::Ok { document: doc });
+    }
+
+    #[test]
+    fn incremental_timer_values_survive_storage_round_trip() {
+        let dir = test_dir("incremental");
+        let path = dir.join("app-data.json");
+        let mut json = serde_json::to_value(sample_document()).unwrap();
+        json["session"]["timerGroups"] =
+            serde_json::json!([{ "id": "group-1", "name": "Initiative" }]);
+        json["session"]["timers"][0]["type"] = serde_json::json!("incremental");
+        json["session"]["timers"][0]["initialValue"] = serde_json::json!(4);
+        json["session"]["timers"][0]["value"] = serde_json::json!(2);
+        json["session"]["timers"][0]["groupId"] = serde_json::json!("group-1");
+        let document: AppDocument = serde_json::from_value(json).unwrap();
+        save_to_path(&path, &document).unwrap();
+        assert_eq!(load_from_path(&path), LoadOutcome::Ok { document });
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved["session"]["timerGroups"][0]["id"], "group-1");
+        assert_eq!(saved["session"]["timerGroups"][0]["name"], "Initiative");
+        assert_eq!(saved["session"]["timers"][0]["type"], "incremental");
+        assert_eq!(saved["session"]["timers"][0]["initialValue"], 4);
+        assert_eq!(saved["session"]["timers"][0]["value"], 2);
+        assert_eq!(saved["session"]["timers"][0]["groupId"], "group-1");
+    }
+
+    #[test]
+    fn panel_sizes_survive_storage_round_trip_in_typescript_shape() {
+        let dir = test_dir("panel-sizes");
+        let path = dir.join("app-data.json");
+        let document = sample_document();
+        save_to_path(&path, &document).unwrap();
+        assert_eq!(load_from_path(&path), LoadOutcome::Ok { document });
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved["session"]["panelSizes"]["sidebarWidth"], 280);
+        assert_eq!(saved["session"]["panelSizes"]["topHeight"], 140);
+        assert_eq!(saved["session"]["panelSizes"]["rightWidth"], 320);
+        assert_eq!(saved["session"]["panelSizes"]["drawerHeight"], 220);
     }
 
     #[test]
@@ -429,6 +518,9 @@ mod tests {
                 assert_eq!(document.library.creatures[0].system, None);
                 assert_eq!(document.library.creatures[0].max_hp, None);
                 assert_eq!(document.session.timers[0].ends_at, None);
+                assert_eq!(document.session.timers[0].group_id, None);
+                assert!(document.session.timer_groups.is_empty());
+                assert_eq!(document.session.panel_sizes, PanelSizes::default());
                 assert_eq!(document.session.trackers[0].creature_id, None);
                 assert_eq!(document.session.active_creature_tab_id, None);
             }

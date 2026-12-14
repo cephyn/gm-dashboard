@@ -378,6 +378,80 @@ describe("DashboardShell", () => {
     ).toBe(9);
   });
 
+  it("resizes sidebar, top, right, and drawer panels and persists their sizes", async () => {
+    const initial = sampleDocument();
+    initial.session.openCreatureIds = ["goblin-1"];
+    initial.session.activeCreatureTabId = "goblin-1";
+    initial.session.statBlockDrawerExpanded = true;
+    initial.session.panelSizes = {
+      sidebarWidth: 240,
+      topHeight: 120,
+      rightWidth: 300,
+      drawerHeight: 140,
+    };
+    const { readDocument } = renderWithDashboard(<DashboardShell />, initial);
+    await screen.findByLabelText(SEARCH_LABEL);
+
+    const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+    expect(shell.style.getPropertyValue("--sidebar-width")).toBe("240px");
+    expect(shell.style.getPropertyValue("--right-width")).toBe("300px");
+    expect(zoneElement("top").style.height).toBe("120px");
+    expect(zoneElement("drawer").style.height).toBe("140px");
+
+    const sidebarHandle = screen.getByRole("separator", { name: "Resize sidebar" });
+    const topHandle = screen.getByRole("separator", { name: "Resize top panel" });
+    const rightHandle = screen.getByRole("separator", { name: "Resize right panel" });
+    const drawerHandle = screen.getByRole("separator", { name: "Resize creature drawer" });
+    expect(sidebarHandle).toHaveAttribute("aria-orientation", "vertical");
+    expect(topHandle).toHaveAttribute("aria-orientation", "horizontal");
+
+    fireEvent.pointerDown(sidebarHandle, { clientX: 240, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(sidebarHandle, { clientX: 300, pointerId: 1 });
+    fireEvent.pointerUp(sidebarHandle, { clientX: 300, pointerId: 1 });
+    expect(readDocument().session.panelSizes.sidebarWidth).toBe(300);
+    expect(shell.style.getPropertyValue("--sidebar-width")).toBe("300px");
+
+    fireEvent.keyDown(rightHandle, { key: "ArrowLeft" });
+    expect(readDocument().session.panelSizes.rightWidth).toBe(316);
+
+    fireEvent.pointerDown(topHandle, { clientY: 120, pointerId: 2, button: 0 });
+    fireEvent.pointerMove(topHandle, { clientY: 150, pointerId: 2 });
+    fireEvent.pointerUp(topHandle, { clientY: 150, pointerId: 2 });
+    expect(readDocument().session.panelSizes.topHeight).toBe(150);
+    expect(zoneElement("top").style.height).toBe("150px");
+
+    fireEvent.pointerDown(drawerHandle, { clientY: 600, pointerId: 3, button: 0 });
+    fireEvent.pointerMove(drawerHandle, { clientY: 560, pointerId: 3 });
+    fireEvent.pointerUp(drawerHandle, { clientY: 560, pointerId: 3 });
+    expect(readDocument().session.panelSizes.drawerHeight).toBe(180);
+    expect(zoneElement("drawer").style.height).toBe("180px");
+  });
+
+  it("clamps panel sizes and hides the drawer resizer when the drawer is collapsed", async () => {
+    const initial = createEmptyDocument();
+    initial.session.panelSizes = { sidebarWidth: 240, topHeight: 120 };
+    const { readDocument } = renderWithDashboard(<DashboardShell />, initial);
+    await screen.findByLabelText(SEARCH_LABEL);
+
+    expect(
+      screen.queryByRole("separator", { name: "Resize creature drawer" }),
+    ).not.toBeInTheDocument();
+
+    const sidebarHandle = screen.getByRole("separator", { name: "Resize sidebar" });
+    fireEvent.pointerDown(sidebarHandle, { clientX: 240, pointerId: 1, button: 0 });
+    fireEvent.pointerMove(sidebarHandle, { clientX: -500, pointerId: 1 });
+    fireEvent.pointerUp(sidebarHandle, { clientX: -500, pointerId: 1 });
+    expect(readDocument().session.panelSizes.sidebarWidth).toBe(160);
+
+    const topHandle = screen.getByRole("separator", { name: "Resize top panel" });
+    fireEvent.keyDown(topHandle, { key: "ArrowUp" });
+    expect(readDocument().session.panelSizes.topHeight).toBe(104);
+    for (let index = 0; index < 10; index += 1) {
+      fireEvent.keyDown(topHandle, { key: "ArrowUp" });
+    }
+    expect(readDocument().session.panelSizes.topHeight).toBe(80);
+  });
+
   it("orders the sidebar, top, main, right, and drawer zones", async () => {
     renderWithDashboard(<DashboardShell />, createEmptyDocument());
     await screen.findByLabelText(SEARCH_LABEL);

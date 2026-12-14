@@ -10,7 +10,8 @@ describe("document factories", () => {
       schemaVersion: 1,
       library: { tables: [], creatures: [] },
       session: {
-        timers: [], activeTableIds: [], tableResults: {}, trackers: [],
+        timers: [], timerGroups: [], panelSizes: {},
+        activeTableIds: [], tableResults: {}, trackers: [],
         openCreatureIds: [], activeCreatureTabId: null,
         statBlockDrawerExpanded: false,
       },

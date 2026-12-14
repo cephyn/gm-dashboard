@@ -2,10 +2,12 @@ import type {
   AppDocument,
   Creature,
   HealthTracker,
+  PanelSizeKey,
   RandomTable,
   RollResult,
   SessionState,
   Timer,
+  TimerGroup,
 } from "./types";
 
 export type DashboardAction =
@@ -29,21 +31,33 @@ export type DashboardAction =
   | { type: "RESET_TRACKER"; id: string }
   | { type: "REMOVE_TRACKER"; id: string }
   | { type: "ADD_TIMER"; timer: Timer }
+  | { type: "ADD_TIMER_GROUP"; group: TimerGroup }
   | { type: "UPDATE_TIMER"; timer: Timer }
   | { type: "START_TIMER"; id: string; now: number }
   | { type: "PAUSE_TIMER"; id: string; now: number }
   | { type: "RESET_TIMER"; id: string }
   | { type: "ADJUST_TIMER"; id: string; deltaMs: number }
+  | { type: "ADJUST_INCREMENTAL_TIMER"; id: string; delta: -1 | 1 }
+  | { type: "ADJUST_TIMER_GROUP"; groupId: string; delta: -1 | 1 }
   | { type: "TOGGLE_TIMER_MUTED"; id: string }
   | { type: "TICK_TIMERS"; now: number }
-  | { type: "REMOVE_TIMER"; id: string };
+  | { type: "REMOVE_TIMER"; id: string }
+  | { type: "SET_PANEL_SIZE"; panel: PanelSizeKey; size: number };
 
 function withSession(state: AppDocument, session: SessionState): AppDocument {
   return { ...state, session };
 }
 
+function timerGroupId(timer: Timer): string | undefined {
+  return timer.type === "incremental" ? timer.groupId : undefined;
+}
+
 function timersEqual(a: Timer, b: Timer): boolean {
   return (
+    a.type === b.type &&
+    timerGroupId(a) === timerGroupId(b) &&
+    (a.type !== "incremental" ||
+      (b.type === "incremental" && a.initialValue === b.initialValue && a.value === b.value)) &&
     a.id === b.id &&
     a.name === b.name &&
     a.durationMs === b.durationMs &&
@@ -67,6 +81,26 @@ function updateTimer(
   const timers = state.session.timers.slice();
   timers[index] = next;
   return withSession(state, { ...state.session, timers });
+}
+
+function pruneTimerGroups(
+  state: AppDocument,
+  candidateGroupIds: Array<string | undefined>,
+): AppDocument {
+  const candidates = new Set(
+    candidateGroupIds.filter((id): id is string => id !== undefined),
+  );
+  if (candidates.size === 0) return state;
+  const used = new Set(
+    state.session.timers
+      .map(timerGroupId)
+      .filter((id): id is string => id !== undefined),
+  );
+  const timerGroups = state.session.timerGroups.filter(
+    (group) => used.has(group.id) || !candidates.has(group.id),
+  );
+  if (timerGroups.length === state.session.timerGroups.length) return state;
+  return withSession(state, { ...state.session, timerGroups });
 }
 
 function closeCreatureTab(session: SessionState, creatureId: string): SessionState {
@@ -280,8 +314,26 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
         timers: [...state.session.timers, action.timer],
       });
 
-    case "UPDATE_TIMER":
-      return updateTimer(state, action.timer.id, (timer) => {
+    case "ADD_TIMER_GROUP": {
+      if (state.session.timerGroups.some((group) => group.id === action.group.id)) {
+        return state;
+      }
+      return withSession(state, {
+        ...state.session,
+        timerGroups: [...state.session.timerGroups, action.group],
+      });
+    }
+
+    case "UPDATE_TIMER": {
+      const previous = state.session.timers.find((timer) => timer.id === action.timer.id);
+      if (!previous) return state;
+      const updated = updateTimer(state, action.timer.id, (timer) => {
+        if (action.timer.type === "incremental") {
+          if (timer.type !== "incremental" || action.timer.initialValue !== timer.initialValue) {
+            return { ...action.timer, value: action.timer.initialValue };
+          }
+          return { ...action.timer, value: timer.value };
+        }
         if (action.timer.durationMs !== timer.durationMs) {
           return {
             ...action.timer,
@@ -297,15 +349,23 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
           endsAt: timer.endsAt,
         };
       });
+      if (updated === state) return state;
+      return pruneTimerGroups(updated, [
+        timerGroupId(previous),
+        timerGroupId(action.timer),
+      ]);
+    }
 
     case "START_TIMER":
       return updateTimer(state, action.id, (timer) => {
+        if (timer.type === "incremental") return timer;
         if (timer.status !== "idle" && timer.status !== "paused") return timer;
         return { ...timer, status: "running", endsAt: action.now + timer.remainingMs };
       });
 
     case "PAUSE_TIMER":
       return updateTimer(state, action.id, (timer) => {
+        if (timer.type === "incremental") return timer;
         if (timer.status !== "running") return timer;
         const remaining =
           timer.endsAt !== undefined
@@ -318,15 +378,20 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
       });
 
     case "RESET_TIMER":
-      return updateTimer(state, action.id, (timer) => ({
-        ...timer,
-        status: "idle",
-        remainingMs: timer.durationMs,
-        endsAt: undefined,
-      }));
+      return updateTimer(state, action.id, (timer) =>
+        timer.type === "incremental"
+          ? { ...timer, value: timer.initialValue }
+          : {
+              ...timer,
+              status: "idle",
+              remainingMs: timer.durationMs,
+              endsAt: undefined,
+            },
+      );
 
     case "ADJUST_TIMER":
       return updateTimer(state, action.id, (timer) => {
+        if (timer.type === "incremental") return timer;
         if (timer.status !== "idle" && timer.status !== "paused") return timer;
         const remaining = Math.min(
           timer.durationMs,
@@ -338,6 +403,30 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
         return { ...timer, remainingMs: remaining, endsAt: undefined };
       });
 
+    case "ADJUST_INCREMENTAL_TIMER":
+      return updateTimer(state, action.id, (timer) => {
+        if (timer.type !== "incremental") return timer;
+        const value = timer.value + action.delta;
+        if (value < 0 || !Number.isSafeInteger(value)) return timer;
+        return { ...timer, value };
+      });
+
+    case "ADJUST_TIMER_GROUP": {
+      if (!state.session.timerGroups.some((group) => group.id === action.groupId)) {
+        return state;
+      }
+      let changed = false;
+      const timers = state.session.timers.map((timer) => {
+        if (timer.type !== "incremental" || timer.groupId !== action.groupId) return timer;
+        const value = timer.value + action.delta;
+        if (value < 0 || !Number.isSafeInteger(value)) return timer;
+        changed = true;
+        return { ...timer, value };
+      });
+      if (!changed) return state;
+      return withSession(state, { ...state.session, timers });
+    }
+
     case "TOGGLE_TIMER_MUTED":
       return updateTimer(state, action.id, (timer) => ({ ...timer, muted: !timer.muted }));
 
@@ -345,6 +434,7 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
       let changed = false;
       const timers = state.session.timers.map((timer): Timer => {
         if (
+          timer.type !== "incremental" &&
           timer.status === "running" &&
           timer.endsAt !== undefined &&
           timer.endsAt <= action.now
@@ -359,10 +449,22 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
     }
 
     case "REMOVE_TIMER": {
-      if (!state.session.timers.some((timer) => timer.id === action.id)) return state;
-      return withSession(state, {
+      const removed = state.session.timers.find((timer) => timer.id === action.id);
+      if (!removed) return state;
+      const next = withSession(state, {
         ...state.session,
         timers: state.session.timers.filter((timer) => timer.id !== action.id),
+      });
+      return pruneTimerGroups(next, [timerGroupId(removed)]);
+    }
+
+    case "SET_PANEL_SIZE": {
+      if (!Number.isFinite(action.size)) return state;
+      const size = Math.round(action.size);
+      if (size <= 0 || state.session.panelSizes[action.panel] === size) return state;
+      return withSession(state, {
+        ...state.session,
+        panelSizes: { ...state.session.panelSizes, [action.panel]: size },
       });
     }
 

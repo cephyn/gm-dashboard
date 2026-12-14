@@ -4,11 +4,12 @@ GM Dashboard is a desktop tool for tabletop game masters. It runs on Tauri v2, R
 
 ## Features
 
-- **Timer**: Make countdown timers for rounds and effects.
+- **Timer**: Make clock countdown timers or incremental timers for rounds and effects. Incremental timers change by one, stop at zero, and reset to their starting value. Group incremental timers to change all members at once or individually.
 - **Health Tracker**: Track HP and other resource pools for multiple targets.
 - **Random Table**: Create weighted random tables and roll on them.
 - **Creature**: Store creature stat blocks and open them in tabs in the stat block drawer.
 - **Sidebar and Search**: Open each feature from the sidebar. Search timers, trackers, tables, and creatures from one query.
+- **Resizable Layout**: Drag panel dividers or use arrow keys to resize the sidebar, timer panel, health panel, and creature drawer. Panel sizes are saved with the app data.
 - **Local Persistence**: The app saves its document as JSON in the app data directory.
 
 ## Prerequisites

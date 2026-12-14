@@ -6,6 +6,7 @@ import { searchTimers } from "../features/timers/search";
 import {
   createCreature,
   createEmptyDocument,
+  createIncrementalTimer,
   createRandomTable,
   createTimer,
   createTracker,
@@ -184,6 +185,12 @@ describe("search providers", () => {
     );
     const ids = searchTimers(doc, parseSearchQuery("goblin")).map((r) => r.id);
     expect(ids).toEqual(["tm2", "tm4", "tm5"]);
+  });
+
+  it("shows an incremental timer's current value in search results", () => {
+    const doc = createEmptyDocument();
+    doc.session.timers = [{ ...createIncrementalTimer("Rounds", 3), value: 7 }];
+    expect(searchTimers(doc, parseSearchQuery("rounds"))[0].subtitle).toBe("7");
   });
 
   it("searches active trackers by name, pool label, and note", () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createCreature,
   createEmptyDocument,
+  createIncrementalTimer,
   createRandomTable,
   createTimer,
   createTracker,
@@ -9,11 +10,13 @@ import {
 import { dashboardReducer } from "./reducer";
 import type {
   AppDocument,
+  ClockTimer,
   Creature,
   HealthTracker,
   RandomTable,
   RollResult,
   Timer,
+  TimerGroup,
 } from "./types";
 
 function makeTable(id: string, overrides?: Partial<RandomTable>): RandomTable {
@@ -28,7 +31,7 @@ function makeTracker(id: string, overrides?: Partial<HealthTracker>): HealthTrac
   return createTracker({ id, ...overrides });
 }
 
-function makeTimer(id: string, overrides?: Partial<Timer>): Timer {
+function makeTimer(id: string, overrides?: Partial<ClockTimer>): Timer {
   return createTimer({ id, ...overrides });
 }
 
@@ -37,6 +40,7 @@ function makeState(
     tables?: RandomTable[];
     creatures?: Creature[];
     timers?: Timer[];
+    timerGroups?: TimerGroup[];
     activeTableIds?: string[];
     tableResults?: Record<string, RollResult>;
     trackers?: HealthTracker[];
@@ -55,6 +59,7 @@ function makeState(
     session: {
       ...base.session,
       timers: init.timers ?? [],
+      timerGroups: init.timerGroups ?? [],
       activeTableIds: init.activeTableIds ?? [],
       tableResults: init.tableResults ?? {},
       trackers: init.trackers ?? [],
@@ -364,6 +369,128 @@ describe("trackers", () => {
 });
 
 describe("timers", () => {
+  it("adds timer groups and ignores duplicate group ids", () => {
+    const state = makeState();
+    const group = { id: "g1", name: "Initiative" };
+    const next = dashboardReducer(state, { type: "ADD_TIMER_GROUP", group });
+    expect(next.session.timerGroups).toEqual([group]);
+    expect(dashboardReducer(next, { type: "ADD_TIMER_GROUP", group })).toBe(next);
+  });
+
+  it("adjusts every incremental timer in a group independently within bounds", () => {
+    const first = { ...createIncrementalTimer("Alpha", 2, "g1"), id: "a" };
+    const atZero = { ...createIncrementalTimer("Beta", 0, "g1"), id: "b" };
+    const other = { ...createIncrementalTimer("Gamma", 3, "g2"), id: "c" };
+    const clock = createTimer({ id: "d", name: "Delta" });
+    const state = makeState({
+      timers: [first, atZero, other, clock],
+      timerGroups: [
+        { id: "g1", name: "Initiative" },
+        { id: "g2", name: "Other" },
+      ],
+    });
+
+    const increased = dashboardReducer(state, {
+      type: "ADJUST_TIMER_GROUP",
+      groupId: "g1",
+      delta: 1,
+    });
+    expect(increased.session.timers[0]).toMatchObject({ id: "a", value: 3 });
+    expect(increased.session.timers[1]).toMatchObject({ id: "b", value: 1 });
+    expect(increased.session.timers[2]).toBe(other);
+    expect(increased.session.timers[3]).toBe(clock);
+
+    const decreased = dashboardReducer(state, {
+      type: "ADJUST_TIMER_GROUP",
+      groupId: "g1",
+      delta: -1,
+    });
+    expect(decreased.session.timers[0]).toMatchObject({ id: "a", value: 1 });
+    expect(decreased.session.timers[1]).toBe(atZero);
+
+    const allZero = makeState({
+      timers: [{ ...createIncrementalTimer("Zero", 0, "g1"), id: "z" }],
+      timerGroups: [{ id: "g1", name: "Initiative" }],
+    });
+    expect(
+      dashboardReducer(allZero, { type: "ADJUST_TIMER_GROUP", groupId: "g1", delta: -1 }),
+    ).toBe(allZero);
+    expect(
+      dashboardReducer(state, { type: "ADJUST_TIMER_GROUP", groupId: "missing", delta: 1 }),
+    ).toBe(state);
+
+    const capped = makeState({
+      timers: [
+        { ...createIncrementalTimer("Max", Number.MAX_SAFE_INTEGER, "g1"), id: "max" },
+        { ...createIncrementalTimer("Low", 1, "g1"), id: "low" },
+      ],
+      timerGroups: [{ id: "g1", name: "Initiative" }],
+    });
+    const incremented = dashboardReducer(capped, {
+      type: "ADJUST_TIMER_GROUP",
+      groupId: "g1",
+      delta: 1,
+    });
+    expect(incremented.session.timers[0]).toMatchObject({
+      id: "max",
+      value: Number.MAX_SAFE_INTEGER,
+    });
+    expect(incremented.session.timers[1]).toMatchObject({ id: "low", value: 2 });
+  });
+
+  it("removes a timer group when its last member is removed or moved", () => {
+    const first = { ...createIncrementalTimer("Alpha", 1, "g1"), id: "a" };
+    const second = { ...createIncrementalTimer("Beta", 2, "g1"), id: "b" };
+    const other = { ...createIncrementalTimer("Gamma", 3, "g2"), id: "c" };
+    const groups = [
+      { id: "g1", name: "Initiative" },
+      { id: "g2", name: "Other" },
+    ];
+    const state = makeState({ timers: [first, second, other], timerGroups: groups });
+
+    const removedOne = dashboardReducer(state, { type: "REMOVE_TIMER", id: "a" });
+    expect(removedOne.session.timerGroups).toEqual(groups);
+
+    const removedLast = dashboardReducer(removedOne, { type: "REMOVE_TIMER", id: "b" });
+    expect(removedLast.session.timerGroups).toEqual([groups[1]]);
+
+    const moved = dashboardReducer(state, {
+      type: "UPDATE_TIMER",
+      timer: { ...first, groupId: "g2" },
+    });
+    expect(moved.session.timerGroups).toEqual(groups);
+    const movedLast = dashboardReducer(removedOne, {
+      type: "UPDATE_TIMER",
+      timer: { ...second, groupId: "g2" },
+    });
+    expect(movedLast.session.timerGroups).toEqual([groups[1]]);
+    expect(movedLast.session.timers[1]).toMatchObject({ id: "c", value: 3 });
+
+    const ungrouped = dashboardReducer(removedOne, {
+      type: "UPDATE_TIMER",
+      timer: { ...second, groupId: undefined },
+    });
+    expect(ungrouped.session.timerGroups).toEqual([groups[1]]);
+  });
+
+  it("keeps incremental timers within safe integer bounds and ignores clock actions", () => {
+    const timer = { ...createIncrementalTimer("Rounds", 0), id: "counter" };
+    const state = makeState({ timers: [timer] });
+    expect(dashboardReducer(state, {
+      type: "ADJUST_INCREMENTAL_TIMER", id: "counter", delta: -1,
+    })).toBe(state);
+    expect(dashboardReducer(state, {
+      type: "START_TIMER", id: "counter", now: 0,
+    })).toBe(state);
+    expect(dashboardReducer(state, {
+      type: "ADJUST_TIMER", id: "counter", deltaMs: 10000,
+    })).toBe(state);
+    const maxState = makeState({ timers: [{ ...timer, value: Number.MAX_SAFE_INTEGER }] });
+    expect(dashboardReducer(maxState, {
+      type: "ADJUST_INCREMENTAL_TIMER", id: "counter", delta: 1,
+    })).toBe(maxState);
+  });
+
   it("appends timers with ADD_TIMER", () => {
     const first = makeTimer("tm1");
     const second = makeTimer("tm2", { name: "Second" });
@@ -648,6 +775,46 @@ describe("timers", () => {
     const removed = dashboardReducer(state, { type: "REMOVE_TIMER", id: "tm1" });
     expect(removed.session.timers).toEqual([second]);
     expect(dashboardReducer(state, { type: "REMOVE_TIMER", id: "missing" })).toBe(state);
+  });
+});
+
+describe("panel layout", () => {
+  it("stores rounded panel sizes and ignores unchanged or invalid sizes", () => {
+    const state = makeState();
+    const resized = dashboardReducer(state, {
+      type: "SET_PANEL_SIZE",
+      panel: "sidebarWidth",
+      size: 312.4,
+    });
+    expect(resized.session.panelSizes).toEqual({ sidebarWidth: 312 });
+    expect(
+      dashboardReducer(resized, {
+        type: "SET_PANEL_SIZE",
+        panel: "sidebarWidth",
+        size: 312,
+      }),
+    ).toBe(resized);
+    expect(
+      dashboardReducer(resized, {
+        type: "SET_PANEL_SIZE",
+        panel: "topHeight",
+        size: 0,
+      }),
+    ).toBe(resized);
+    expect(
+      dashboardReducer(resized, {
+        type: "SET_PANEL_SIZE",
+        panel: "topHeight",
+        size: Number.NaN,
+      }),
+    ).toBe(resized);
+
+    const next = dashboardReducer(resized, {
+      type: "SET_PANEL_SIZE",
+      panel: "topHeight",
+      size: 180,
+    });
+    expect(next.session.panelSizes).toEqual({ sidebarWidth: 312, topHeight: 180 });
   });
 });
 

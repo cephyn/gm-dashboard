@@ -1,9 +1,11 @@
 import type {
   AppDocument,
+  ClockTimer,
   Creature,
   HealthTracker,
+  IncrementalTimer,
   RandomTable,
-  Timer,
+  TimerGroup,
 } from "./types";
 
 export const SCHEMA_VERSION = 1 as const;
@@ -18,6 +20,8 @@ export function createEmptyDocument(): AppDocument {
     library: { tables: [], creatures: [] },
     session: {
       timers: [],
+      timerGroups: [],
+      panelSizes: {},
       activeTableIds: [],
       tableResults: {},
       trackers: [],
@@ -50,7 +54,7 @@ export function createCreature(overrides?: Partial<Creature>): Creature {
   };
 }
 
-export function createTimer(overrides?: Partial<Timer>): Timer {
+export function createTimer(overrides?: Partial<ClockTimer>): ClockTimer {
   const durationMs = overrides?.durationMs ?? 60_000;
   return {
     id: createId(),
@@ -61,6 +65,24 @@ export function createTimer(overrides?: Partial<Timer>): Timer {
     muted: false,
     ...overrides,
   };
+}
+
+export function createIncrementalTimer(
+  name: string,
+  initialValue: number,
+  groupId?: string,
+): IncrementalTimer {
+  return {
+    ...createTimer({ name }),
+    type: "incremental",
+    initialValue,
+    value: initialValue,
+    ...(groupId === undefined ? {} : { groupId }),
+  };
+}
+
+export function createTimerGroup(name: string): TimerGroup {
+  return { id: createId(), name };
 }
 
 export function createTracker(overrides?: Partial<HealthTracker>): HealthTracker {
