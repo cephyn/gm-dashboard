@@ -11,12 +11,17 @@ describe("document factories", () => {
     const document = createEmptyDocument();
     expect(document.schemaVersion).toBe(2);
     expect(document.library).toEqual({ tables: [], creatures: [] });
-    expect(document.workspaces).toHaveLength(1);
+    expect(document.workspaces).toEqual([
+      expect.objectContaining({
+        id: document.activeWorkspaceId,
+        name: DEFAULT_WORKSPACE_NAME,
+        session: createEmptySession(),
+      }),
+    ]);
     const [workspace] = document.workspaces;
     expect(workspace.name).toBe(DEFAULT_WORKSPACE_NAME);
     expect(workspace.name).toBe("Default");
     expect(workspace.id).toBeTruthy();
-    expect(workspace.session).toEqual(createEmptySession());
     expect(document.activeWorkspaceId).toBe(workspace.id);
     expect(SCHEMA_VERSION).toBe(2);
   });

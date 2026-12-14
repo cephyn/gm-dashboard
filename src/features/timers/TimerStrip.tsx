@@ -32,12 +32,13 @@ export function TimerStrip() {
     }
 
     if (previous.workspaceId !== workspaceId) {
-      const now = Date.now();
+      const switchedAt = Date.now();
+      suppressedIdsRef.current = new Set();
       for (const timer of timers) {
         if (
           timer.status === "running" &&
           timer.endsAt !== undefined &&
-          timer.endsAt <= now
+          timer.endsAt <= switchedAt
         ) {
           suppressedIdsRef.current.add(timer.id);
         }
@@ -55,9 +56,14 @@ export function TimerStrip() {
     const shouldChime = candidates.some(
       (timer) => !suppressedIdsRef.current.has(timer.id),
     );
-    for (const timer of timers) {
-      if (timer.status === "finished") {
-        suppressedIdsRef.current.delete(timer.id);
+    const runningIds = new Set(
+      timers
+        .filter((timer) => timer.status === "running")
+        .map((timer) => timer.id),
+    );
+    for (const suppressedId of suppressedIdsRef.current) {
+      if (!runningIds.has(suppressedId)) {
+        suppressedIdsRef.current.delete(suppressedId);
       }
     }
     if (shouldChime) {

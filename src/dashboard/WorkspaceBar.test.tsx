@@ -188,4 +188,115 @@ describe("WorkspaceBar", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete" })).toBeDisabled();
   });
+
+  it("closes the name dialog on Cancel without dispatching", async () => {
+    const document = documentWithSharedTable();
+    const { readDocument } = renderWithDashboard(<WorkspaceBar />, document);
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save as…" }));
+    const dialog = screen.getByRole("dialog", { name: "Save workspace as" });
+    fireEvent.change(within(dialog).getByLabelText("Workspace name"), {
+      target: { value: "Combat" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(
+      screen.queryByRole("dialog", { name: "Save workspace as" }),
+    ).not.toBeInTheDocument();
+    const next = readDocument();
+    expect(next.workspaces).toHaveLength(1);
+    expect(activeWorkspace(next).name).toBe("Default");
+  });
+
+  it("closes the delete confirmation on Cancel without removing the workspace", async () => {
+    const document = documentWithSharedTable();
+    const first = activeWorkspace(document);
+    const second = createWorkspace({ id: "workspace-2", name: "Combat" });
+    document.workspaces.push(second);
+    document.activeWorkspaceId = second.id;
+    const { readDocument } = renderWithDashboard(<WorkspaceBar />, document);
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete workspace" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(
+      screen.queryByRole("dialog", { name: "Delete workspace" }),
+    ).not.toBeInTheDocument();
+    const next = readDocument();
+    expect(next.workspaces.map((workspace) => workspace.id)).toEqual([
+      first.id,
+      second.id,
+    ]);
+    expect(next.activeWorkspaceId).toBe(second.id);
+  });
+
+  it("closes an open dialog on Escape", async () => {
+    const document = documentWithSharedTable();
+    const second = createWorkspace({ id: "workspace-2", name: "Combat" });
+    document.workspaces.push(second);
+    const { readDocument } = renderWithDashboard(<WorkspaceBar />, document);
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    expect(
+      screen.getByRole("dialog", { name: "Rename workspace" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Rename workspace" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(
+      screen.getByRole("dialog", { name: "Delete workspace" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(
+      screen.queryByRole("dialog", { name: "Delete workspace" }),
+    ).not.toBeInTheDocument();
+    expect(readDocument().workspaces).toHaveLength(2);
+  });
+
+  it("renames the workspace targeted when the dialog opened", async () => {
+    const document = documentWithSharedTable();
+    const first = activeWorkspace(document);
+    const second = createWorkspace({ id: "workspace-2", name: "Combat" });
+    document.workspaces.push(second);
+    const { readDocument } = renderWithDashboard(<WorkspaceBar />, document);
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+    const dialog = screen.getByRole("dialog", { name: "Rename workspace" });
+    const select = screen.getByRole("combobox", { name: "Workspace" });
+    fireEvent.change(select, { target: { value: second.id } });
+    fireEvent.change(within(dialog).getByLabelText("Workspace name"), {
+      target: { value: "Prep" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Rename" }));
+
+    const next = readDocument();
+    expect(next.workspaces.find((workspace) => workspace.id === first.id)?.name).toBe("Prep");
+    expect(next.workspaces.find((workspace) => workspace.id === second.id)?.name).toBe("Combat");
+  });
+
+  it("deletes the workspace targeted when the confirmation opened", async () => {
+    const document = documentWithSharedTable();
+    const second = createWorkspace({ id: "workspace-2", name: "Combat" });
+    document.workspaces.push(second);
+    const { readDocument } = renderWithDashboard(<WorkspaceBar />, document);
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const dialog = screen.getByRole("dialog", { name: "Delete workspace" });
+    const select = screen.getByRole("combobox", { name: "Workspace" });
+    fireEvent.change(select, { target: { value: second.id } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+    const next = readDocument();
+    expect(next.workspaces.map((workspace) => workspace.id)).toEqual([second.id]);
+    expect(next.activeWorkspaceId).toBe(second.id);
+  });
 });

@@ -208,7 +208,10 @@ pub fn load_from_path(path: &Path) -> LoadOutcome {
     {
         Some(version) => version,
         None => {
-            return backup_and_error(path, "Invalid app data: missing schemaVersion.".to_string());
+            return backup_and_error(
+                path,
+                "Invalid app data: invalid or missing schemaVersion.".to_string(),
+            );
         }
     };
     match version {
@@ -562,6 +565,31 @@ mod tests {
     }
 
     #[test]
+    fn invalid_schema_version_is_backed_up_and_errors() {
+        for (name, schema_version) in [
+            ("negative", serde_json::json!(-1)),
+            ("fractional", serde_json::json!(1.5)),
+            ("string", serde_json::json!("2")),
+            ("null", serde_json::json!(null)),
+        ] {
+            let dir = test_dir(&format!("invalid-version-{name}"));
+            let path = dir.join("app-data.json");
+            let mut value = serde_json::to_value(sample_document()).unwrap();
+            value["schemaVersion"] = schema_version;
+            std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+            match load_from_path(&path) {
+                LoadOutcome::Error { message } => assert!(
+                    message.contains("invalid or missing schemaVersion"),
+                    "unexpected message: {message}"
+                ),
+                other => panic!("expected error outcome, got {other:?}"),
+            }
+            assert!(!path.exists());
+            assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        }
+    }
+
+    #[test]
     fn save_replaces_existing_document() {
         let dir = test_dir("replace");
         let path = dir.join("app-data.json");
@@ -748,7 +776,53 @@ mod tests {
         assert_eq!(document.workspaces.len(), 1);
         assert_eq!(document.workspaces[0].id, "default");
         assert_eq!(document.workspaces[0].name, "Default");
-        assert_eq!(document.workspaces[0].session, v1.session);
+        assert_eq!(
+            document.workspaces[0].session,
+            Session {
+                timers: vec![Timer {
+                    id: "timer-1".to_string(),
+                    name: "Round".to_string(),
+                    r#type: None,
+                    initial_value: None,
+                    value: None,
+                    group_id: None,
+                    duration_ms: 60_000,
+                    remaining_ms: 45_000,
+                    status: TimerStatus::Running,
+                    ends_at: Some(1_700_000_000_000),
+                    muted: true,
+                }],
+                timer_groups: vec![],
+                panel_sizes: PanelSizes {
+                    sidebar_width: Some(280),
+                    top_height: Some(140),
+                    right_width: Some(320),
+                    drawer_height: Some(220),
+                },
+                active_table_ids: vec!["table-1".to_string()],
+                table_results: HashMap::from([(
+                    "table-1".to_string(),
+                    RollResult {
+                        entry_id: "entry-1".to_string(),
+                        text: "Gold".to_string(),
+                        rolled_at: 1_700_000_000_000,
+                    },
+                )]),
+                trackers: vec![HealthTracker {
+                    id: "tracker-1".to_string(),
+                    name: "Goblin HP".to_string(),
+                    pool_label: "HP".to_string(),
+                    current: 5.0,
+                    max: 7.0,
+                    step: 1.0,
+                    note: "poisoned".to_string(),
+                    creature_id: Some("creature-1".to_string()),
+                }],
+                open_creature_ids: vec!["creature-1".to_string()],
+                active_creature_tab_id: Some("creature-1".to_string()),
+                stat_block_drawer_expanded: true,
+            }
+        );
         assert_eq!(document.active_workspace_id, "default");
         let session = &document.workspaces[0].session;
         assert_eq!(session.timers[0].status, TimerStatus::Running);

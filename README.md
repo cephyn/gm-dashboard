@@ -10,6 +10,7 @@ GM Dashboard is a desktop tool for tabletop game masters. It runs on Tauri v2, R
 - **Creature**: Store creature stat blocks and open them in tabs in the stat block drawer.
 - **Sidebar and Search**: Open each feature from the sidebar. Search timers, trackers, tables, and creatures from one query.
 - **Resizable Layout**: Drag panel dividers or use arrow keys to resize the sidebar, timer panel, health panel, and creature drawer. Panel sizes are saved with the app data.
+- **Workspaces**: Keep separate named workspaces and switch them from the sidebar. Each workspace has its own timers, trackers, active tables, and creature tabs. The random table and creature library is shared.
 - **Local Persistence**: The app saves its document as JSON in the app data directory.
 
 ## Prerequisites
@@ -57,6 +58,8 @@ npm run tauri build
 The app saves its data to `app-data.json` in the Tauri app data directory. On Windows, the default path is `%APPDATA%\com.gm.dashboard\app-data.json`.
 
 If the app rejects an unreadable or invalid `app-data.json` file, it moves the file to a backup named `app-data.backup-*.json` in the same directory.
+
+Version 1 app data files migrate to a default workspace automatically on load.
 
 ## Recommended IDE Setup
 

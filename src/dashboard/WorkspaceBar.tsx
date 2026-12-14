@@ -9,19 +9,22 @@ import {
 } from "./document";
 
 type WorkspaceDialogKind = "save" | "rename";
+type WorkspaceDialog = { kind: WorkspaceDialogKind; workspaceId: string };
+type DeleteTarget = { id: string; name: string };
 
 export function WorkspaceBar() {
   const { document, dispatch } = useDashboard();
   const id = useId();
-  const [dialog, setDialog] = useState<WorkspaceDialogKind | null>(null);
+  const [dialog, setDialog] = useState<WorkspaceDialog | null>(null);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
 
   const openDialog = (kind: WorkspaceDialogKind) => {
-    setName(kind === "rename" ? activeWorkspace(document).name : "");
+    const workspace = activeWorkspace(document);
+    setName(kind === "rename" ? workspace.name : "");
     setError(null);
-    setDialog(kind);
+    setDialog({ kind, workspaceId: workspace.id });
   };
 
   const closeDialog = () => {
@@ -38,12 +41,12 @@ export function WorkspaceBar() {
       setError("Workspace name is required.");
       return;
     }
-    if (dialog === "save") {
+    if (dialog.kind === "save") {
       dispatch({ type: "SAVE_WORKSPACE_AS", id: createId(), name: trimmed });
     } else {
       dispatch({
         type: "RENAME_WORKSPACE",
-        id: document.activeWorkspaceId,
+        id: dialog.workspaceId,
         name: trimmed,
       });
     }
@@ -51,7 +54,7 @@ export function WorkspaceBar() {
   };
 
   return (
-    <section aria-label="Workspace" className="workspace-bar">
+    <section aria-label="Workspace controls" className="workspace-bar">
       <h2 className="sidebar__heading">Workspace</h2>
       <select
         aria-label="Workspace"
@@ -88,14 +91,17 @@ export function WorkspaceBar() {
         <button
           type="button"
           disabled={document.workspaces.length === 1}
-          onClick={() => setConfirmingDelete(true)}
+          onClick={() => {
+            const workspace = activeWorkspace(document);
+            setDeleteTarget({ id: workspace.id, name: workspace.name });
+          }}
         >
           Delete
         </button>
       </div>
       {dialog !== null && (
         <Modal
-          title={dialog === "save" ? "Save workspace as" : "Rename workspace"}
+          title={dialog.kind === "save" ? "Save workspace as" : "Rename workspace"}
           onClose={closeDialog}
         >
           <form className="workspace-dialog" onSubmit={handleSubmit} noValidate>
@@ -117,25 +123,25 @@ export function WorkspaceBar() {
                 Cancel
               </button>
               <button type="submit">
-                {dialog === "save" ? "Save" : "Rename"}
+                {dialog.kind === "save" ? "Save" : "Rename"}
               </button>
             </div>
           </form>
         </Modal>
       )}
-      {confirmingDelete && (
+      {deleteTarget !== null && (
         <ConfirmDialog
           title="Delete workspace"
-          message={`Delete workspace "${activeWorkspace(document).name}"? Its active tools and layout are removed. The library is not changed.`}
+          message={`Delete workspace "${deleteTarget.name}"? Its active tools and layout are removed. The library is not changed.`}
           confirmLabel="Delete"
           onConfirm={() => {
             dispatch({
               type: "DELETE_WORKSPACE",
-              id: document.activeWorkspaceId,
+              id: deleteTarget.id,
             });
-            setConfirmingDelete(false);
+            setDeleteTarget(null);
           }}
-          onCancel={() => setConfirmingDelete(false)}
+          onCancel={() => setDeleteTarget(null)}
         />
       )}
     </section>

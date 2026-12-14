@@ -931,6 +931,12 @@ describe("workspaces", () => {
     expect(
       dashboardReducer(state, { type: "SAVE_WORKSPACE_AS", id: existingId, name: "Dup" }),
     ).toBe(state);
+    expect(
+      dashboardReducer(state, { type: "CREATE_WORKSPACE", id: "   ", name: "Blank id" }),
+    ).toBe(state);
+    expect(
+      dashboardReducer(state, { type: "SAVE_WORKSPACE_AS", id: "", name: "Blank id" }),
+    ).toBe(state);
   });
 
   it("switches active workspace and keeps session edits isolated", () => {

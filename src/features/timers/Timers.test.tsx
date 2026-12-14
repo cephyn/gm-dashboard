@@ -710,6 +710,100 @@ describe("Timers", () => {
     expect(activeSession(readDocument()).timers[0].status).toBe("finished");
   });
 
+  it("clears suppressed timer ids when switching away before the next tick", async () => {
+    const { oscillators } = installFakeAudioContext();
+    const start = Date.now();
+    const document = createEmptyDocument();
+    const firstId = document.activeWorkspaceId;
+    activeSession(document).timers = [
+      createTimer({
+        id: "shared",
+        name: "Shared",
+        durationMs: 1_000,
+        remainingMs: 1_000,
+        status: "running",
+        endsAt: start + 1_000,
+      }),
+    ];
+    const other = createWorkspace({
+      id: "ws-2",
+      name: "Other",
+      session: createEmptySession(),
+    });
+    other.session.timers = [
+      createTimer({
+        id: "shared",
+        name: "Shared",
+        durationMs: 1_000,
+        remainingMs: 1_000,
+        status: "running",
+        endsAt: start - 1_000,
+      }),
+    ];
+    document.workspaces.push(other);
+    renderWithDashboard(
+      <>
+        <TimerStrip />
+        <SwitchWorkspaceProbe target="ws-2" />
+        <SwitchWorkspaceProbe target={firstId} />
+      </>,
+      document,
+    );
+    await waitForLoad();
+
+    const switches = screen.getAllByRole("button", { name: "switch workspace" });
+    fireEvent.click(switches[0]);
+    fireEvent.click(switches[1]);
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+
+    expect(oscillators).toHaveLength(1);
+  });
+
+  it("chimes after a suppressed elapsed timer is reset and finishes later", async () => {
+    const { oscillators } = installFakeAudioContext();
+    const start = Date.now();
+    const document = createEmptyDocument();
+    const other = createWorkspace({
+      id: "ws-2",
+      name: "Other",
+      session: createEmptySession(),
+    });
+    other.session.timers = [
+      createTimer({
+        id: "elapsed-1",
+        name: "Elapsed",
+        durationMs: 1_000,
+        remainingMs: 1_000,
+        status: "running",
+        endsAt: start - 1_000,
+      }),
+    ];
+    document.workspaces.push(other);
+    renderWithDashboard(
+      <>
+        <TimerStrip />
+        <SwitchWorkspaceProbe target="ws-2" />
+      </>,
+      document,
+    );
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: "switch workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(oscillators).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "Start" }));
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+    expect(oscillators).toHaveLength(1);
+  });
+
   it("does not chime for copied timers with the same id across workspaces", async () => {
     const { oscillators } = installFakeAudioContext();
     const start = Date.now();

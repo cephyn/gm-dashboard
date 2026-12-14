@@ -43,11 +43,12 @@ export function DashboardShell() {
     return <div className="app-loading">Loading...</div>;
   }
 
-  const panelSizes = activeSession(document).panelSizes ?? {};
-  const hasOpenCreature = activeSession(document).openCreatureIds.some((creatureId) =>
+  const session = activeSession(document);
+  const panelSizes = session.panelSizes ?? {};
+  const hasOpenCreature = session.openCreatureIds.some((creatureId) =>
     document.library.creatures.some((creature) => creature.id === creatureId),
   );
-  const drawerExpanded = hasOpenCreature && activeSession(document).statBlockDrawerExpanded;
+  const drawerExpanded = hasOpenCreature && session.statBlockDrawerExpanded;
 
   const containerSizeFor = (panel: PanelSizeKey): number => {
     if (panel === "sidebarWidth") {

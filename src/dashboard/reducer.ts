@@ -9,6 +9,7 @@ import type {
   SessionState,
   Timer,
   TimerGroup,
+  Workspace,
 } from "./types";
 
 export type DashboardAction =
@@ -165,6 +166,28 @@ function removeCreatureFromSession(session: SessionState, creatureId: string): S
   return next;
 }
 
+function appendAndActivateWorkspace(
+  state: AppDocument,
+  workspace: Workspace,
+): AppDocument {
+  return {
+    ...state,
+    workspaces: [...state.workspaces, workspace],
+    activeWorkspaceId: workspace.id,
+  };
+}
+
+function validWorkspaceName(
+  state: AppDocument,
+  id: string,
+  name: string,
+): string | null {
+  const trimmed = name.trim();
+  if (trimmed === "" || id.trim() === "") return null;
+  if (state.workspaces.some((workspace) => workspace.id === id)) return null;
+  return trimmed;
+}
+
 export function dashboardReducer(state: AppDocument, action: DashboardAction): AppDocument {
   switch (action.type) {
     case "HYDRATE":
@@ -177,31 +200,25 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
     }
 
     case "CREATE_WORKSPACE": {
-      const name = action.name.trim();
-      if (!name) return state;
-      if (state.workspaces.some((workspace) => workspace.id === action.id)) return state;
-      const workspace = createWorkspace({ id: action.id, name });
-      return {
-        ...state,
-        workspaces: [...state.workspaces, workspace],
-        activeWorkspaceId: workspace.id,
-      };
+      const name = validWorkspaceName(state, action.id, action.name);
+      if (name === null) return state;
+      return appendAndActivateWorkspace(
+        state,
+        createWorkspace({ id: action.id, name }),
+      );
     }
 
     case "SAVE_WORKSPACE_AS": {
-      const name = action.name.trim();
-      if (!name) return state;
-      if (state.workspaces.some((workspace) => workspace.id === action.id)) return state;
-      const workspace = createWorkspace({
-        id: action.id,
-        name,
-        session: structuredClone(activeWorkspace(state).session),
-      });
-      return {
-        ...state,
-        workspaces: [...state.workspaces, workspace],
-        activeWorkspaceId: workspace.id,
-      };
+      const name = validWorkspaceName(state, action.id, action.name);
+      if (name === null) return state;
+      return appendAndActivateWorkspace(
+        state,
+        createWorkspace({
+          id: action.id,
+          name,
+          session: structuredClone(activeWorkspace(state).session),
+        }),
+      );
     }
 
     case "RENAME_WORKSPACE": {

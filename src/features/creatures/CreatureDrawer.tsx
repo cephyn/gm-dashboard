@@ -9,7 +9,8 @@ export function CreatureDrawer() {
   const { document, dispatch } = useDashboard();
   const [editing, setEditing] = useState<Creature | null>(null);
 
-  const openCreatures = activeSession(document).openCreatureIds
+  const session = activeSession(document);
+  const openCreatures = session.openCreatureIds
     .map((creatureId) =>
       document.library.creatures.find((creature) => creature.id === creatureId),
     )
@@ -19,9 +20,9 @@ export function CreatureDrawer() {
 
   const activeCreature =
     openCreatures.find(
-      (creature) => creature.id === activeSession(document).activeCreatureTabId,
+      (creature) => creature.id === session.activeCreatureTabId,
     ) ?? openCreatures[0];
-  const expanded = activeSession(document).statBlockDrawerExpanded;
+  const expanded = session.statBlockDrawerExpanded;
 
   return (
     <section aria-label="Creature stat blocks" className="creature-drawer">
