@@ -1140,3 +1140,187 @@ describe("workspaces", () => {
     expect(dashboardReducer(next, { type: "DELETE_CREATURE", id: "missing" })).toBe(next);
   });
 });
+
+describe("import actions", () => {
+  function withSecondWorkspace(
+    state: AppDocument,
+    patch: (session: SessionState) => void,
+  ): AppDocument {
+    const workspace = createWorkspace({ id: "ws-2", name: "Second" });
+    patch(workspace.session);
+    return { ...state, workspaces: [...state.workspaces, workspace] };
+  }
+
+  it("imports tables with create, append, and replace modes across workspaces", () => {
+    const loot = makeTable("t1", {
+      name: "Loot",
+      description: "Treasure",
+      tags: ["loot"],
+      entries: [{ id: "old", text: "Gold", weight: 1 }],
+    });
+    const state = withSecondWorkspace(
+      makeState({
+        tables: [loot],
+        activeTableIds: ["t1"],
+        tableResults: { t1: resultA },
+      }),
+      (session) => {
+        session.activeTableIds = ["t1"];
+        session.tableResults = { t1: resultB };
+      },
+    );
+    const created = makeTable("t2", {
+      name: "Weather",
+      entries: [{ id: "w1", text: "Rain", weight: 1 }],
+    });
+
+    const appended = dashboardReducer(state, {
+      type: "IMPORT_TABLES",
+      imports: [
+        { mode: "create", table: created },
+        {
+          mode: "append",
+          tableId: "t1",
+          entries: [{ id: "new", text: "Gem", weight: 2 }],
+        },
+      ],
+    });
+
+    expect(appended.library.tables.map((table) => table.id)).toEqual(["t1", "t2"]);
+    expect(appended.library.tables[0]).toMatchObject({
+      name: "Loot",
+      description: "Treasure",
+      tags: ["loot"],
+    });
+    expect(appended.library.tables[0].entries.map((entry) => entry.id)).toEqual([
+      "old",
+      "new",
+    ]);
+    expect(appended.workspaces[0].session.activeTableIds).toEqual(["t1"]);
+    expect(appended.workspaces[0].session.tableResults).toEqual({ t1: resultA });
+    expect(appended.workspaces[1].session.tableResults).toEqual({ t1: resultB });
+
+    const replaced = dashboardReducer(state, {
+      type: "IMPORT_TABLES",
+      imports: [
+        {
+          mode: "replace",
+          tableId: "t1",
+          entries: [{ id: "r1", text: "Ruby", weight: 1 }],
+        },
+      ],
+    });
+
+    expect(replaced.library.tables).toHaveLength(1);
+    expect(replaced.library.tables[0]).toMatchObject({
+      id: "t1",
+      name: "Loot",
+      description: "Treasure",
+      tags: ["loot"],
+    });
+    expect(replaced.library.tables[0].entries.map((entry) => entry.id)).toEqual(["r1"]);
+    for (const workspace of replaced.workspaces) {
+      expect(workspace.session.activeTableIds).toEqual(["t1"]);
+      expect(workspace.session.tableResults).toEqual({});
+    }
+
+    expect(
+      dashboardReducer(state, { type: "IMPORT_TABLES", imports: [] }),
+    ).toBe(state);
+    expect(
+      dashboardReducer(state, {
+        type: "IMPORT_TABLES",
+        imports: [{ mode: "replace", tableId: "missing", entries: [] }],
+      }),
+    ).toBe(state);
+  });
+
+  it("replaces one creature library and cleans every workspace without touching others", () => {
+    const goblin = makeCreature("c1", { name: "Goblin", library: "Monsters" });
+    const wolf = makeCreature("c2", { name: "Wolf", library: "Monsters" });
+    const beast = makeCreature("c3", { name: "Boar", library: "Beasts" });
+    const unassigned = makeCreature("c4", { name: "Villager" });
+    const state = withSecondWorkspace(
+      makeState({
+        creatures: [goblin, wolf, beast, unassigned],
+        openCreatureIds: ["c1", "c3"],
+        activeCreatureTabId: "c1",
+        statBlockDrawerExpanded: true,
+        trackers: [
+          makeTracker("h1", { creatureId: "c1" }),
+          makeTracker("h2", { creatureId: "c3" }),
+          makeTracker("h3"),
+        ],
+      }),
+      (session) => {
+        session.openCreatureIds = ["c2"];
+        session.activeCreatureTabId = "c2";
+        session.statBlockDrawerExpanded = true;
+        session.trackers = [
+          makeTracker("h4", { creatureId: "c2" }),
+          makeTracker("h5", { creatureId: "c3" }),
+        ];
+      },
+    );
+    const ogre = makeCreature("c5", { name: "Ogre", library: "monsters" });
+
+    const replaced = dashboardReducer(state, {
+      type: "IMPORT_CREATURES",
+      imports: [{ library: "MONSTERS", creatures: [ogre], mode: "replace" }],
+    });
+
+    expect(replaced.library.creatures.map((creature) => creature.id)).toEqual([
+      "c3",
+      "c4",
+      "c5",
+    ]);
+    expect(
+      replaced.library.creatures.find((creature) => creature.id === "c5")?.library,
+    ).toBe("Monsters");
+    expect(replaced.library.creatures[0]).toEqual(beast);
+    expect(replaced.library.creatures[1]).toEqual(unassigned);
+
+    const first = replaced.workspaces[0].session;
+    expect(first.openCreatureIds).toEqual(["c3"]);
+    expect(first.activeCreatureTabId).toBe("c3");
+    expect(first.statBlockDrawerExpanded).toBe(true);
+    expect(first.trackers[0].creatureId).toBeUndefined();
+    expect(first.trackers[1].creatureId).toBe("c3");
+    expect(first.trackers[2].creatureId).toBeUndefined();
+
+    const second = replaced.workspaces[1].session;
+    expect(second.openCreatureIds).toEqual([]);
+    expect(second.activeCreatureTabId).toBeNull();
+    expect(second.statBlockDrawerExpanded).toBe(false);
+    expect(second.trackers[0].creatureId).toBeUndefined();
+    expect(second.trackers[1].creatureId).toBe("c3");
+    expect(state.library.creatures).toHaveLength(4);
+  });
+
+  it("creates and appends creature libraries with canonical names", () => {
+    const goblin = makeCreature("c1", { name: "Goblin", library: "Monsters" });
+    const state = makeState({ creatures: [goblin] });
+    const kobold = makeCreature("c6", { name: "Kobold", library: "wrong" });
+    const ghost = makeCreature("c7", { name: "Ghost", library: "wrong" });
+
+    const next = dashboardReducer(state, {
+      type: "IMPORT_CREATURES",
+      imports: [
+        { library: "monsters", creatures: [kobold], mode: "append" },
+        { library: "Undead", creatures: [ghost], mode: "create" },
+      ],
+    });
+
+    expect(next.library.creatures.map((creature) => creature.id)).toEqual([
+      "c1",
+      "c6",
+      "c7",
+    ]);
+    expect(next.library.creatures[1].library).toBe("Monsters");
+    expect(next.library.creatures[2].library).toBe("Undead");
+    expect(next.workspaces[0]).toBe(state.workspaces[0]);
+    expect(
+      dashboardReducer(state, { type: "IMPORT_CREATURES", imports: [] }),
+    ).toBe(state);
+  });
+});

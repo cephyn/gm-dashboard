@@ -5,12 +5,29 @@ import type {
   HealthTracker,
   PanelSizeKey,
   RandomTable,
+  RandomTableEntry,
   RollResult,
   SessionState,
   Timer,
   TimerGroup,
   Workspace,
 } from "./types";
+
+export type ImportMode = "create" | "replace" | "append";
+
+export type TableImport =
+  | { mode: "create"; table: RandomTable }
+  | {
+      mode: "replace" | "append";
+      tableId: string;
+      entries: RandomTableEntry[];
+    };
+
+export type CreatureImport = {
+  library: string;
+  creatures: Creature[];
+  mode: ImportMode;
+};
 
 export type DashboardAction =
   | { type: "HYDRATE"; document: AppDocument }
@@ -25,6 +42,8 @@ export type DashboardAction =
   | { type: "ADD_CREATURE"; creature: Creature }
   | { type: "UPDATE_CREATURE"; creature: Creature }
   | { type: "DELETE_CREATURE"; id: string }
+  | { type: "IMPORT_TABLES"; imports: TableImport[] }
+  | { type: "IMPORT_CREATURES"; imports: CreatureImport[] }
   | { type: "ADD_ACTIVE_TABLE"; tableId: string }
   | { type: "REMOVE_ACTIVE_TABLE"; tableId: string }
   | { type: "SET_TABLE_RESULT"; tableId: string; result: RollResult }
@@ -164,6 +183,103 @@ function removeCreatureFromSession(session: SessionState, creatureId: string): S
     };
   }
   return next;
+}
+
+function clearTableResult(session: SessionState, tableId: string): SessionState {
+  if (!Object.prototype.hasOwnProperty.call(session.tableResults, tableId)) {
+    return session;
+  }
+  const tableResults = { ...session.tableResults };
+  delete tableResults[tableId];
+  return { ...session, tableResults };
+}
+
+function applyTableImport(state: AppDocument, action: TableImport): AppDocument {
+  if (action.mode === "create") {
+    return {
+      ...state,
+      library: {
+        ...state.library,
+        tables: [...state.library.tables, action.table],
+      },
+    };
+  }
+
+  const index = state.library.tables.findIndex(
+    (table) => table.id === action.tableId,
+  );
+  if (index === -1) return state;
+
+  const existing = state.library.tables[index];
+  const table: RandomTable = {
+    ...existing,
+    entries:
+      action.mode === "replace"
+        ? action.entries
+        : [...existing.entries, ...action.entries],
+  };
+  const tables = state.library.tables.slice();
+  tables[index] = table;
+
+  if (action.mode !== "replace") {
+    return { ...state, library: { ...state.library, tables } };
+  }
+
+  const workspaces = state.workspaces.map((workspace) => {
+    const session = clearTableResult(workspace.session, action.tableId);
+    return session === workspace.session ? workspace : { ...workspace, session };
+  });
+
+  return {
+    ...state,
+    library: { ...state.library, tables },
+    workspaces,
+  };
+}
+
+function applyCreatureImport(
+  state: AppDocument,
+  action: CreatureImport,
+): AppDocument {
+  const libraryName = action.library.trim();
+  const libraryKey = libraryName.toLowerCase();
+  if (libraryKey === "") return state;
+
+  const matching = state.library.creatures.filter(
+    (creature) => (creature.library?.trim().toLowerCase() ?? "") === libraryKey,
+  );
+  const canonicalLibrary = matching[0]?.library?.trim() || libraryName;
+  const removedIds =
+    action.mode === "replace"
+      ? new Set(matching.map((creature) => creature.id))
+      : new Set<string>();
+
+  const creatures = [
+    ...state.library.creatures.filter(
+      (creature) => !removedIds.has(creature.id),
+    ),
+    ...action.creatures.map((creature) => ({
+      ...creature,
+      library: canonicalLibrary,
+    })),
+  ];
+
+  let workspaces = state.workspaces;
+  if (removedIds.size > 0) {
+    workspaces = state.workspaces.map((workspace) => {
+      let session = workspace.session;
+      for (const id of removedIds) {
+        session = removeCreatureFromSession(session, id);
+      }
+      return session === workspace.session ? workspace : { ...workspace, session };
+    });
+  }
+
+  return {
+    ...state,
+    library: { ...state.library, creatures },
+    workspaces,
+  };
 }
 
 function appendAndActivateWorkspace(
@@ -610,6 +726,12 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
           panelSizes: { ...session.panelSizes, [action.panel]: size },
         };
       });
+
+    case "IMPORT_TABLES":
+      return action.imports.reduce(applyTableImport, state);
+
+    case "IMPORT_CREATURES":
+      return action.imports.reduce(applyCreatureImport, state);
 
     default:
       return state;
