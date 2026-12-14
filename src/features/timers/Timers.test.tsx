@@ -1,10 +1,13 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useDashboard } from "../../dashboard/DashboardContext";
 import {
   activeSession,
   createEmptyDocument,
+  createEmptySession,
   createIncrementalTimer,
   createTimer,
+  createWorkspace,
 } from "../../dashboard/document";
 import type { AppDocument, Timer } from "../../dashboard/types";
 import { renderWithDashboard } from "../../test/renderWithDashboard";
@@ -16,6 +19,15 @@ function documentWithTimers(...timers: Timer[]): AppDocument {
   const document = createEmptyDocument();
   activeSession(document).timers = timers;
   return document;
+}
+
+function SwitchWorkspaceProbe({ target }: { target: string }) {
+  const { dispatch } = useDashboard();
+  return (
+    <button type="button" onClick={() => dispatch({ type: "SWITCH_WORKSPACE", id: target })}>
+      switch workspace
+    </button>
+  );
 }
 
 function incrementalValues(document: AppDocument): Array<number | undefined> {
@@ -655,6 +667,93 @@ describe("Timers", () => {
     act(() => {
       vi.advanceTimersByTime(1_000);
     });
+    expect(oscillators).toHaveLength(0);
+  });
+
+  it("switching to a workspace with an elapsed running timer finishes it without a chime", async () => {
+    const { oscillators } = installFakeAudioContext();
+    const start = Date.now();
+    const document = createEmptyDocument();
+    document.activeWorkspaceId = document.workspaces[0].id;
+    const other = createWorkspace({
+      id: "ws-2",
+      name: "Other",
+      session: createEmptySession(),
+    });
+    other.session.timers = [
+      createTimer({
+        id: "elapsed-1",
+        name: "Elapsed",
+        durationMs: 1_000,
+        remainingMs: 1_000,
+        status: "running",
+        endsAt: start - 1_000,
+      }),
+    ];
+    document.workspaces.push(other);
+    const { readDocument } = renderWithDashboard(
+      <>
+        <TimerStrip />
+        <SwitchWorkspaceProbe target="ws-2" />
+      </>,
+      document,
+    );
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: "switch workspace" }));
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+
+    expect(oscillators).toHaveLength(0);
+    expect(screen.getByText("Done")).toBeInTheDocument();
+    expect(activeSession(readDocument()).timers[0].status).toBe("finished");
+  });
+
+  it("does not chime for copied timers with the same id across workspaces", async () => {
+    const { oscillators } = installFakeAudioContext();
+    const start = Date.now();
+    const document = createEmptyDocument();
+    document.activeWorkspaceId = document.workspaces[0].id;
+    activeSession(document).timers = [
+      createTimer({
+        id: "shared",
+        name: "Shared",
+        durationMs: 60_000,
+        remainingMs: 60_000,
+        status: "running",
+        endsAt: start + 60_000,
+      }),
+    ];
+    const other = createWorkspace({
+      id: "ws-2",
+      name: "Other",
+      session: createEmptySession(),
+    });
+    other.session.timers = [
+      createTimer({
+        id: "shared",
+        name: "Shared",
+        durationMs: 1_000,
+        remainingMs: 0,
+        status: "finished",
+      }),
+    ];
+    document.workspaces.push(other);
+    renderWithDashboard(
+      <>
+        <TimerStrip />
+        <SwitchWorkspaceProbe target="ws-2" />
+      </>,
+      document,
+    );
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: "switch workspace" }));
+    act(() => {
+      vi.advanceTimersByTime(1_000);
+    });
+
     expect(oscillators).toHaveLength(0);
   });
 

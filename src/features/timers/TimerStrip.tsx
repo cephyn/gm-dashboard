@@ -15,25 +15,57 @@ export function TimerStrip() {
   const timers = activeSession(document).timers;
   const timerGroups = activeSession(document).timerGroups;
   const [editor, setEditor] = useState<{ timer?: Timer } | null>(null);
-  const previousStatusesRef = useRef<Map<string, TimerStatus> | null>(null);
+  const workspaceId = document.activeWorkspaceId;
+  const previousStatusesRef = useRef<{
+    workspaceId: string;
+    statuses: Map<string, TimerStatus>;
+  } | null>(null);
+  const suppressedIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    const statuses = new Map(timers.map((timer) => [timer.id, timer.status]));
     const previous = previousStatusesRef.current;
-    previousStatusesRef.current = new Map(
-      timers.map((timer) => [timer.id, timer.status]),
-    );
-    if (previous === null) return;
 
-    const finishedUnmuted = timers.some(
+    if (previous === null) {
+      previousStatusesRef.current = { workspaceId, statuses };
+      return;
+    }
+
+    if (previous.workspaceId !== workspaceId) {
+      const now = Date.now();
+      for (const timer of timers) {
+        if (
+          timer.status === "running" &&
+          timer.endsAt !== undefined &&
+          timer.endsAt <= now
+        ) {
+          suppressedIdsRef.current.add(timer.id);
+        }
+      }
+      previousStatusesRef.current = { workspaceId, statuses };
+      return;
+    }
+
+    const candidates = timers.filter(
       (timer) =>
-        previous.get(timer.id) === "running" &&
+        previous.statuses.get(timer.id) === "running" &&
         timer.status === "finished" &&
         !timer.muted,
     );
-    if (finishedUnmuted) {
+    const shouldChime = candidates.some(
+      (timer) => !suppressedIdsRef.current.has(timer.id),
+    );
+    for (const timer of timers) {
+      if (timer.status === "finished") {
+        suppressedIdsRef.current.delete(timer.id);
+      }
+    }
+    if (shouldChime) {
       playChime();
     }
-  }, [timers]);
+
+    previousStatusesRef.current = { workspaceId, statuses };
+  }, [timers, workspaceId]);
 
   const handleStartPause = (timer: Timer) => {
     if (timer.status === "running") {
