@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useDashboard } from "./DashboardContext";
 import { activeSession } from "./document";
 import { FEATURE_REGISTRY, type FeatureId } from "./featureRegistry";
+import { WorkspaceBar } from "./WorkspaceBar";
 import {
   parseSearchQuery,
   rankSearchResults,
@@ -71,6 +72,7 @@ export function Sidebar() {
 
   return (
     <aside aria-label="Dashboard sidebar" className="sidebar">
+      <WorkspaceBar />
       <div className="sidebar__search">
         <input
           type="text"

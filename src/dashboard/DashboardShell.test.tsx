@@ -201,6 +201,7 @@ describe("DashboardShell", () => {
     ]);
     const groups = within(sidebar).getAllByRole("region");
     expect(groups.map((group) => group.getAttribute("aria-label"))).toEqual([
+      "Workspace",
       "Timer",
       "Health Tracker",
       "Random Table",

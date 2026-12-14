@@ -191,6 +191,24 @@ select {
   min-height: 0;
 }
 
+.workspace-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.workspace-bar select {
+  width: 100%;
+}
+
+.workspace-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
 .sidebar__search-input {
   width: 100%;
 }
@@ -296,6 +314,7 @@ select {
 }
 
 .sidebar-panel form,
+.workspace-dialog,
 .timer-editor,
 .tracker-editor,
 .table-editor,
