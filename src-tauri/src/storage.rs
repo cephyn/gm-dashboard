@@ -1,0 +1,459 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const SCHEMA_VERSION: u32 = 1;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppDocument {
+    pub schema_version: u32,
+    pub library: Library,
+    pub session: Session,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Library {
+    pub tables: Vec<RandomTable>,
+    pub creatures: Vec<Creature>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub timers: Vec<Timer>,
+    pub active_table_ids: Vec<String>,
+    pub table_results: HashMap<String, RollResult>,
+    pub trackers: Vec<HealthTracker>,
+    pub open_creature_ids: Vec<String>,
+    #[serde(default)]
+    pub active_creature_tab_id: Option<String>,
+    pub stat_block_drawer_expanded: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RandomTable {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub tags: Vec<String>,
+    pub entries: Vec<RandomTableEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RandomTableEntry {
+    pub id: String,
+    pub text: String,
+    pub weight: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Creature {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system: Option<String>,
+    pub tags: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_hp: Option<f64>,
+    pub fields: Vec<CreatureField>,
+    pub notes: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatureField {
+    pub id: String,
+    pub label: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HealthTracker {
+    pub id: String,
+    pub name: String,
+    pub pool_label: String,
+    pub current: f64,
+    pub max: f64,
+    pub step: f64,
+    pub note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub creature_id: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Timer {
+    pub id: String,
+    pub name: String,
+    pub duration_ms: u64,
+    pub remaining_ms: u64,
+    pub status: TimerStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ends_at: Option<u64>,
+    pub muted: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TimerStatus {
+    Idle,
+    Running,
+    Paused,
+    Finished,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RollResult {
+    pub entry_id: String,
+    pub text: String,
+    pub rolled_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "status")]
+pub enum LoadOutcome {
+    #[serde(rename = "ok")]
+    Ok { document: AppDocument },
+    #[serde(rename = "empty")]
+    Empty,
+    #[serde(rename = "error")]
+    Error { message: String },
+}
+
+pub fn load_from_path(path: &Path) -> LoadOutcome {
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == ErrorKind::NotFound => return LoadOutcome::Empty,
+        Err(error) => {
+            return LoadOutcome::Error {
+                message: format!("Failed to read {}: {}", path.display(), error),
+            };
+        }
+    };
+
+    match serde_json::from_slice::<AppDocument>(&bytes) {
+        Ok(document) if document.schema_version == SCHEMA_VERSION => {
+            LoadOutcome::Ok { document }
+        }
+        Ok(document) => backup_and_error(
+            path,
+            format!("Unsupported schema version {}.", document.schema_version),
+        ),
+        Err(error) => backup_and_error(path, format!("Invalid app data: {error}.")),
+    }
+}
+
+fn backup_and_error(path: &Path, reason: String) -> LoadOutcome {
+    match backup_file(path) {
+        Ok(backup_path) => {
+            let backup_name = backup_path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("backup file");
+            LoadOutcome::Error {
+                message: format!("{reason} Backed up to {backup_name}."),
+            }
+        }
+        Err(error) => LoadOutcome::Error {
+            message: format!("{reason} {error}"),
+        },
+    }
+}
+
+fn backup_file(path: &Path) -> Result<PathBuf, String> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let mut attempt = 0u32;
+    loop {
+        let file_name = if attempt == 0 {
+            format!("app-data.backup-{millis}.json")
+        } else {
+            format!("app-data.backup-{millis}-{attempt}.json")
+        };
+        let candidate = parent.join(file_name);
+        if candidate.exists() {
+            attempt += 1;
+            continue;
+        }
+        std::fs::rename(path, &candidate)
+            .map_err(|error| format!("Failed to back up {}: {}", path.display(), error))?;
+        return Ok(candidate);
+    }
+}
+
+pub fn save_to_path(path: &Path, document: &AppDocument) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("Failed to create {}: {}", parent.display(), error))?;
+    let bytes = serde_json::to_vec_pretty(document)
+        .map_err(|error| format!("Failed to serialize app data: {}", error))?;
+    let tmp_path = parent.join("app-data.json.tmp");
+    if let Err(error) = std::fs::write(&tmp_path, bytes) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(format!("Failed to write {}: {}", tmp_path.display(), error));
+    }
+    if let Err(error) = std::fs::rename(&tmp_path, path) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(format!("Failed to replace {}: {}", path.display(), error));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+    use std::ops::Deref;
+    use std::path::{Path, PathBuf};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    struct TestDir(PathBuf);
+
+    impl Deref for TestDir {
+        type Target = PathBuf;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl AsRef<Path> for TestDir {
+        fn as_ref(&self) -> &Path {
+            self.0.as_path()
+        }
+    }
+
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn test_dir(name: &str) -> TestDir {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time is after unix epoch")
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "gm-dashboard-storage-{}-{}-{}",
+            std::process::id(),
+            name,
+            nanos
+        ));
+        std::fs::create_dir_all(&dir).expect("create test directory");
+        TestDir(dir)
+    }
+
+    fn sample_document() -> AppDocument {
+        AppDocument {
+            schema_version: 1,
+            library: Library {
+                tables: vec![RandomTable {
+                    id: "table-1".to_string(),
+                    name: "Loot".to_string(),
+                    description: "Loot table".to_string(),
+                    tags: vec!["loot".to_string()],
+                    entries: vec![RandomTableEntry {
+                        id: "entry-1".to_string(),
+                        text: "Gold".to_string(),
+                        weight: 2.0,
+                    }],
+                }],
+                creatures: vec![Creature {
+                    id: "creature-1".to_string(),
+                    name: "Goblin".to_string(),
+                    system: Some("D&D".to_string()),
+                    tags: vec!["humanoid".to_string()],
+                    max_hp: Some(7.0),
+                    fields: vec![CreatureField {
+                        id: "field-1".to_string(),
+                        label: "AC".to_string(),
+                        value: "15".to_string(),
+                    }],
+                    notes: "Sneaky".to_string(),
+                }],
+            },
+            session: Session {
+                timers: vec![Timer {
+                    id: "timer-1".to_string(),
+                    name: "Round".to_string(),
+                    duration_ms: 60_000,
+                    remaining_ms: 45_000,
+                    status: TimerStatus::Running,
+                    ends_at: Some(1_700_000_000_000),
+                    muted: true,
+                }],
+                active_table_ids: vec!["table-1".to_string()],
+                table_results: HashMap::from([(
+                    "table-1".to_string(),
+                    RollResult {
+                        entry_id: "entry-1".to_string(),
+                        text: "Gold".to_string(),
+                        rolled_at: 1_700_000_000_000,
+                    },
+                )]),
+                trackers: vec![HealthTracker {
+                    id: "tracker-1".to_string(),
+                    name: "Goblin HP".to_string(),
+                    pool_label: "HP".to_string(),
+                    current: 5.0,
+                    max: 7.0,
+                    step: 1.0,
+                    note: "poisoned".to_string(),
+                    creature_id: Some("creature-1".to_string()),
+                }],
+                open_creature_ids: vec!["creature-1".to_string()],
+                active_creature_tab_id: Some("creature-1".to_string()),
+                stat_block_drawer_expanded: true,
+            },
+        }
+    }
+
+    #[test]
+    fn missing_file_is_empty() {
+        let dir = test_dir("missing");
+        assert_eq!(
+            load_from_path(&dir.join("app-data.json")),
+            LoadOutcome::Empty
+        );
+    }
+
+    #[test]
+    fn saves_and_loads_round_trip() {
+        let dir = test_dir("roundtrip");
+        let path = dir.join("app-data.json");
+        let doc = sample_document();
+        save_to_path(&path, &doc).unwrap();
+        assert_eq!(load_from_path(&path), LoadOutcome::Ok { document: doc });
+    }
+
+    #[test]
+    fn malformed_json_is_backed_up_and_errors() {
+        let dir = test_dir("malformed");
+        let path = dir.join("app-data.json");
+        std::fs::write(&path, b"{not valid json").unwrap();
+        let outcome = load_from_path(&path);
+        assert!(matches!(outcome, LoadOutcome::Error { .. }));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn unsupported_schema_version_is_backed_up_and_errors() {
+        let dir = test_dir("version");
+        let path = dir.join("app-data.json");
+        let mut value = serde_json::to_value(sample_document()).unwrap();
+        value["schemaVersion"] = serde_json::json!(2);
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        let outcome = load_from_path(&path);
+        assert!(matches!(outcome, LoadOutcome::Error { .. }));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn save_replaces_existing_document() {
+        let dir = test_dir("replace");
+        let path = dir.join("app-data.json");
+        save_to_path(&path, &sample_document()).unwrap();
+        let mut changed = sample_document();
+        changed.session.trackers[0].current = -3.0;
+        save_to_path(&path, &changed).unwrap();
+        assert_eq!(
+            load_from_path(&path),
+            LoadOutcome::Ok { document: changed }
+        );
+    }
+
+    #[test]
+    fn omitted_optional_fields_deserialize_as_none() {
+        let dir = test_dir("optional");
+        let path = dir.join("app-data.json");
+        let json = serde_json::json!({
+            "schemaVersion": 1,
+            "library": {
+                "tables": [],
+                "creatures": [{
+                    "id": "creature-1",
+                    "name": "Cat",
+                    "tags": [],
+                    "fields": [],
+                    "notes": ""
+                }]
+            },
+            "session": {
+                "timers": [{
+                    "id": "timer-1",
+                    "name": "Timer",
+                    "durationMs": 1000,
+                    "remainingMs": 1000,
+                    "status": "idle",
+                    "muted": false
+                }],
+                "activeTableIds": [],
+                "tableResults": {},
+                "trackers": [{
+                    "id": "tracker-1",
+                    "name": "HP",
+                    "poolLabel": "HP",
+                    "current": 0,
+                    "max": 0,
+                    "step": 1,
+                    "note": ""
+                }],
+                "openCreatureIds": [],
+                "statBlockDrawerExpanded": false
+            }
+        });
+        std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+        match load_from_path(&path) {
+            LoadOutcome::Ok { document } => {
+                assert_eq!(document.library.creatures[0].system, None);
+                assert_eq!(document.library.creatures[0].max_hp, None);
+                assert_eq!(document.session.timers[0].ends_at, None);
+                assert_eq!(document.session.trackers[0].creature_id, None);
+                assert_eq!(document.session.active_creature_tab_id, None);
+            }
+            other => panic!("expected ok outcome, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn load_outcome_serializes_to_typescript_shape() {
+        let ok = serde_json::to_value(LoadOutcome::Ok {
+            document: sample_document(),
+        })
+        .unwrap();
+        assert_eq!(ok["status"], "ok");
+        assert_eq!(ok["document"]["schemaVersion"], 1);
+        assert_eq!(
+            serde_json::to_value(LoadOutcome::Empty).unwrap(),
+            serde_json::json!({ "status": "empty" })
+        );
+        assert_eq!(
+            serde_json::to_value(LoadOutcome::Error {
+                message: "bad".to_string()
+            })
+            .unwrap(),
+            serde_json::json!({ "status": "error", "message": "bad" })
+        );
+    }
+}
