@@ -614,4 +614,21 @@ describe("Creatures", () => {
     );
     expect(readDocument().library.creatures).toHaveLength(1);
   });
+
+  it("offers a downloadable creature CSV template", async () => {
+    renderCreatures();
+    await waitForLoad();
+
+    const link = screen.getByRole("link", { name: "Download CSV template" });
+    expect(link).toHaveAttribute("download", "My Creatures.csv");
+    expect(link).toHaveAttribute(
+      "title",
+      "Rename the downloaded file to name the creature library.",
+    );
+    const href = link.getAttribute("href") ?? "";
+    expect(href.startsWith("data:text/csv;charset=utf-8,")).toBe(true);
+    expect(decodeURIComponent(href.slice(href.indexOf(",") + 1))).toBe(
+      "name,system,tags,maxHp,notes,AC,Speed\n",
+    );
+  });
 });

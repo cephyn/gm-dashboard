@@ -9,6 +9,10 @@ import { useDashboard } from "../../dashboard/DashboardContext";
 import type { CreatureImport } from "../../dashboard/reducer";
 import type { Creature } from "../../dashboard/types";
 import { parseCreatureCsv } from "./csvImport";
+import {
+  CREATURE_CSV_TEMPLATE_FILENAME,
+  creatureCsvTemplateHref,
+} from "./csvTemplate";
 import { CreatureEditor } from "./CreatureEditor";
 
 export type CreatureSidebarPanelProps = {
@@ -234,6 +238,13 @@ export function CreatureSidebarPanel({ onClose }: CreatureSidebarPanelProps) {
             setImportErrors([message]);
           }}
         />
+        <a
+          href={creatureCsvTemplateHref()}
+          download={CREATURE_CSV_TEMPLATE_FILENAME}
+          title="Rename the downloaded file to name the creature library."
+        >
+          Download CSV template
+        </a>
       </div>
       {importErrors.length > 0 && (
         <div className="form-error" role="alert">

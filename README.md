@@ -39,6 +39,8 @@ Goblin,Generic,"goblinoid, forest",9,Sneaky,15,30 ft
 Ogre,Generic,giant,59,Slow,11,40 ft
 ```
 
+Use **Download CSV template** in the Creature library panel to get a header-only template named `My Creatures.csv`. Rename the file to set the creature library name, then add one row per creature.
+
 Select one or more `.csv` files at a time. If a filename matches an existing table or creature library, the app asks whether to Replace or Append.
 
 ## Prerequisites
