@@ -83,6 +83,10 @@ Build the desktop app and release bundle:
 npm run tauri build
 ```
 
+## CI Builds
+
+GitHub Actions builds and packages the app on Windows, Linux, and macOS. The workflow runs on pushes to `main`, on pull requests, and on manual dispatch. Download the installers from the **Artifacts** section of the workflow run.
+
 ## App Data
 
 The app saves its data to `app-data.json` in the Tauri app data directory. On Windows, the default path is `%APPDATA%\com.gm.dashboard\app-data.json`.
