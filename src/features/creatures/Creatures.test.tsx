@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
   activeSession,
@@ -17,6 +17,18 @@ async function waitForLoad() {
     await Promise.resolve();
     await Promise.resolve();
   });
+}
+
+function makeCsvFile(name: string, text: string): File {
+  return new File([text], name, { type: "text/csv" });
+}
+
+function selectCsvFiles(input: HTMLElement, files: File[]): void {
+  Object.defineProperty(input, "files", {
+    value: files,
+    configurable: true,
+  });
+  fireEvent.change(input);
 }
 
 function documentWithCreatures(...creatures: Creature[]): AppDocument {
@@ -394,5 +406,212 @@ describe("Creatures", () => {
     const scope = within(drawer);
     expect(scope.getAllByRole("tab")).toHaveLength(1);
     expect(scope.getByRole("tab", { name: "Goblin" })).toBeInTheDocument();
+  });
+
+  it("imports a creature CSV as a named library and groups its creatures", async () => {
+    const { readDocument } = renderCreatures();
+    await waitForLoad();
+
+    const input = screen.getByLabelText("Import creatures CSV file");
+    selectCsvFiles(input, [
+      makeCsvFile(
+        "Monsters.csv",
+        "name,system,maxHp,AC\nGoblin,Generic,9,15",
+      ),
+    ]);
+
+    await waitFor(() =>
+      expect(readDocument().library.creatures).toHaveLength(1),
+    );
+    const [goblin] = readDocument().library.creatures;
+    expect(goblin).toMatchObject({
+      name: "Goblin",
+      library: "Monsters",
+      system: "Generic",
+      maxHp: 9,
+    });
+    expect(goblin.fields).toMatchObject([{ label: "AC", value: "15" }]);
+    expect(screen.getByRole("status")).toHaveTextContent("Imported 1 CSV file.");
+    const group = screen.getByRole("region", {
+      name: "Monsters creatures",
+    });
+    expect(within(group).getByText("Monsters (1)")).toBeInTheDocument();
+    expect(within(group).getByText("Goblin")).toBeInTheDocument();
+  });
+
+  it("groups libraries in first-appearance order and puts unassigned creatures last", async () => {
+    const document = documentWithCreatures(
+      createCreature({ id: "g1", name: "Goblin", library: "Monsters" }),
+      createCreature({ id: "v1", name: "Villager" }),
+      createCreature({ id: "w1", name: "Wolf", library: "Beasts" }),
+      createCreature({ id: "o1", name: "Ogre", library: "Monsters" }),
+    );
+    renderCreatures(document);
+    await waitForLoad();
+
+    const headings = screen
+      .getAllByRole("heading", { level: 4 })
+      .map((heading) => heading.textContent);
+    expect(headings).toEqual(["Monsters (2)", "Beasts (1)", "No library (1)"]);
+    expect(
+      within(
+        screen.getByRole("region", { name: "Monsters creatures" }),
+      ).getByText("Ogre"),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the flat creature list when no creature has a library", async () => {
+    renderCreatures(
+      documentWithCreatures(createCreature({ id: "c1", name: "Goblin" })),
+    );
+    await waitForLoad();
+
+    expect(screen.getByText("Goblin")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 4 })).not.toBeInTheDocument();
+  });
+
+  it("saves and clears an optional creature library with existing suggestions", async () => {
+    const initial = documentWithCreatures(
+      createCreature({ id: "g1", name: "Goblin", library: "Monsters" }),
+    );
+    const { readDocument } = renderCreatures(initial);
+    await waitForLoad();
+
+    fireEvent.click(screen.getByRole("button", { name: "New creature" }));
+    let dialog = screen.getByRole("dialog", { name: "New creature" });
+    let scope = within(dialog);
+    const libraryInput = scope.getByLabelText("Creature library");
+    const list = window.document.getElementById(
+      libraryInput.getAttribute("list") ?? "",
+    );
+    expect(list?.querySelector('option[value="Monsters"]')).not.toBeNull();
+
+    fireEvent.change(scope.getByLabelText("Creature name"), {
+      target: { value: "Kobold" },
+    });
+    fireEvent.change(libraryInput, { target: { value: "  Monsters  " } });
+    fireEvent.click(scope.getByRole("button", { name: "Save" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    let kobold = readDocument().library.creatures.find(
+      (creature) => creature.name === "Kobold",
+    );
+    expect(kobold?.library).toBe("Monsters");
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Kobold" }));
+    dialog = screen.getByRole("dialog", { name: "Edit creature" });
+    scope = within(dialog);
+    expect(scope.getByLabelText("Creature library")).toHaveValue("Monsters");
+    fireEvent.change(scope.getByLabelText("Creature library"), {
+      target: { value: "  " },
+    });
+    fireEvent.click(scope.getByRole("button", { name: "Save" }));
+
+    kobold = readDocument().library.creatures.find(
+      (creature) => creature.name === "Kobold",
+    );
+    expect(kobold?.library).toBeUndefined();
+  });
+
+  it("shows the library in the creature stat block", async () => {
+    renderCreatures(
+      documentWithCreatures(
+        createCreature({ id: "g1", name: "Goblin", library: "Monsters" }),
+      ),
+    );
+    await waitForLoad();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open Goblin stat block" }),
+    );
+    const drawer = screen.getByRole("region", { name: "Creature stat blocks" });
+    expect(
+      within(drawer).getByText("Library: Monsters"),
+    ).toBeInTheDocument();
+  });
+
+  it("asks before appending or replacing a creature library", async () => {
+    const initial = documentWithCreatures(
+      createCreature({ id: "g1", name: "Goblin", library: "Monsters" }),
+      createCreature({ id: "w1", name: "Wolf", library: "Monsters" }),
+      createCreature({ id: "b1", name: "Boar", library: "Beasts" }),
+    );
+    const { readDocument } = renderCreatures(initial);
+    await waitForLoad();
+    const input = screen.getByLabelText("Import creatures CSV file");
+
+    selectCsvFiles(input, [
+      makeCsvFile("monsters.csv", "name,system\nKobold,Generic"),
+    ]);
+    let dialog = await screen.findByRole("dialog", {
+      name: "Name already exists",
+    });
+    expect(within(dialog).getByLabelText("monsters action")).toHaveValue(
+      "replace",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(readDocument().library.creatures).toHaveLength(3);
+
+    selectCsvFiles(input, [
+      makeCsvFile("monsters.csv", "name,system\nKobold,Generic"),
+    ]);
+    dialog = await screen.findByRole("dialog", { name: "Name already exists" });
+    fireEvent.change(within(dialog).getByLabelText("monsters action"), {
+      target: { value: "append" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import" }));
+
+    let creatures = readDocument().library.creatures;
+    expect(creatures.map((creature) => creature.name)).toEqual([
+      "Goblin",
+      "Wolf",
+      "Boar",
+      "Kobold",
+    ]);
+    expect(creatures[3].library).toBe("Monsters");
+    expect(screen.getByRole("status")).toHaveTextContent("Imported 1 CSV file.");
+
+    selectCsvFiles(input, [
+      makeCsvFile("MONSTERS.csv", "name,system\nKobold,Generic"),
+    ]);
+    dialog = await screen.findByRole("dialog", { name: "Name already exists" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import" }));
+
+    creatures = readDocument().library.creatures;
+    expect(creatures.map((creature) => creature.name)).toEqual([
+      "Boar",
+      "Kobold",
+    ]);
+    expect(creatures[1].library).toBe("Monsters");
+  });
+
+  it("shows creature CSV errors and blocks the whole selection", async () => {
+    const initial = documentWithCreatures(
+      createCreature({ id: "g1", name: "Goblin", library: "Monsters" }),
+    );
+    const { readDocument } = renderCreatures(initial);
+    await waitForLoad();
+    const input = screen.getByLabelText("Import creatures CSV file");
+
+    selectCsvFiles(input, [
+      makeCsvFile("Good.csv", "name\nKobold"),
+      makeCsvFile("Bad.csv", "title,system\nKobold,Generic"),
+    ]);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Bad\.csv/i);
+    expect(alert).toHaveTextContent(/name column/i);
+    expect(readDocument().library.creatures).toHaveLength(1);
+
+    selectCsvFiles(input, [
+      makeCsvFile("Monsters.csv", "name\nKobold"),
+      makeCsvFile("monsters.csv", "name\nOrc"),
+    ]);
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /Multiple files use the creature library "Monsters"/i,
+      ),
+    );
+    expect(readDocument().library.creatures).toHaveLength(1);
   });
 });

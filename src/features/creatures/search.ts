@@ -10,17 +10,22 @@ export function searchCreatures(document: AppDocument, query: SearchQuery): Sear
     .filter((creature) =>
       matchesAllTokens(query.tokens, [
         creature.name,
+        creature.library,
         creature.system,
         ...creature.tags,
         ...creature.fields.flatMap((field) => [field.label, field.value]),
         creature.notes,
       ]),
     )
-    .map((creature) => ({
-      kind: "creature",
-      id: creature.id,
-      title: creature.name,
-      subtitle: creature.system && creature.system.trim() !== "" ? creature.system : "Creature",
-      nameMatch: matchesName(query.tokens, creature.name),
-    }));
+    .map((creature) => {
+      const system = creature.system?.trim() ?? "";
+      const library = creature.library?.trim() ?? "";
+      return {
+        kind: "creature",
+        id: creature.id,
+        title: creature.name,
+        subtitle: system !== "" ? system : library !== "" ? library : "Creature",
+        nameMatch: matchesName(query.tokens, creature.name),
+      };
+    });
 }

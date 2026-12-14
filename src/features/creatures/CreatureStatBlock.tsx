@@ -10,6 +10,7 @@ export type CreatureStatBlockProps = {
 export function CreatureStatBlock({ creature, onEdit }: CreatureStatBlockProps) {
   const { dispatch } = useDashboard();
   const system = creature.system?.trim() ?? "";
+  const library = creature.library?.trim() ?? "";
   const notes = creature.notes.trim();
 
   return (
@@ -17,6 +18,9 @@ export function CreatureStatBlock({ creature, onEdit }: CreatureStatBlockProps) 
       <header className="creature-stat-block__header">
         <h3>{creature.name}</h3>
         {system !== "" && <p className="creature-stat-block__system">{system}</p>}
+        {library !== "" && (
+          <p className="creature-stat-block__library">{`Library: ${library}`}</p>
+        )}
         {creature.tags.length > 0 && (
           <ul className="creature-stat-block__tags" aria-label="Creature tags">
             {creature.tags.map((tag, index) => (

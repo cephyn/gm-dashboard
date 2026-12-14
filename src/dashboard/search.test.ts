@@ -161,6 +161,23 @@ describe("search providers", () => {
     expect(searchCreatures(doc, parseSearchQuery("d&d goblin"))[0].nameMatch).toBe(false);
   });
 
+  it("searches creature libraries and uses the library subtitle when system is empty", () => {
+    const doc = createEmptyDocument();
+    doc.library.creatures = [
+      createCreature({ id: "m1", name: "Goblin", library: "Monsters" }),
+      createCreature({
+        id: "m2",
+        name: "Ogre",
+        system: "Generic",
+        library: "Monsters",
+      }),
+    ];
+    const results = searchCreatures(doc, parseSearchQuery("monsters"));
+    expect(results.map((result) => result.id)).toEqual(["m1", "m2"]);
+    expect(results[0].subtitle).toBe("Monsters");
+    expect(results[1].subtitle).toBe("Generic");
+  });
+
   it("searches active timer names with formatted remaining time", () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000_000);

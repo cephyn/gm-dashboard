@@ -361,6 +361,24 @@ select {
   gap: 0.35rem;
 }
 
+.creature-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.creature-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.creature-group__heading {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .table-list-item,
 .creature-list-item {
   display: flex;
@@ -780,6 +798,7 @@ select {
 }
 
 .creature-stat-block__system,
+.creature-stat-block__library,
 .creature-stat-block__notes {
   font-size: 0.85rem;
   color: var(--muted);

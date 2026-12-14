@@ -18,6 +18,7 @@ type FieldDraft = {
 type CreatureValidation =
   | {
       name: string;
+      library?: string;
       system?: string;
       tags: string[];
       maxHp?: number;
@@ -45,6 +46,7 @@ function parseMaxHp(value: string): { value: number | undefined } | { error: str
 
 function validateCreature(
   name: string,
+  library: string,
   system: string,
   tagsInput: string,
   maxHpInput: string,
@@ -66,8 +68,10 @@ function validateCreature(
     fields.push({ id: draft.id, label, value: draft.value.trim() });
   }
   const trimmedSystem = system.trim();
+  const trimmedLibrary = library.trim();
   return {
     name: trimmedName,
+    ...(trimmedLibrary === "" ? {} : { library: trimmedLibrary }),
     system: trimmedSystem === "" ? undefined : trimmedSystem,
     tags: parseTags(tagsInput),
     maxHp: maxHpResult.value,
@@ -88,10 +92,18 @@ function initialFieldDrafts(creature?: Creature): FieldDraft[] {
 }
 
 export function CreatureEditor({ creature, onClose }: CreatureEditorProps) {
-  const { dispatch } = useDashboard();
+  const { document, dispatch } = useDashboard();
   const id = useId();
   const [name, setName] = useState(creature?.name ?? "");
+  const [library, setLibrary] = useState(creature?.library ?? "");
   const [system, setSystem] = useState(creature?.system ?? "");
+  const libraryNames = Array.from(
+    new Set(
+      document.library.creatures
+        .map((existing) => existing.library?.trim() ?? "")
+        .filter((name) => name !== ""),
+    ),
+  );
   const [tagsInput, setTagsInput] = useState(creature?.tags.join(", ") ?? "");
   const [maxHp, setMaxHp] = useState(
     creature?.maxHp !== undefined ? String(creature.maxHp) : "",
@@ -120,7 +132,15 @@ export function CreatureEditor({ creature, onClose }: CreatureEditorProps) {
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const result = validateCreature(name, system, tagsInput, maxHp, fields, notes);
+    const result = validateCreature(
+      name,
+      library,
+      system,
+      tagsInput,
+      maxHp,
+      fields,
+      notes,
+    );
     if ("error" in result) {
       setError(result.error);
       return;
@@ -132,6 +152,7 @@ export function CreatureEditor({ creature, onClose }: CreatureEditorProps) {
         creature: {
           ...creature,
           name: result.name,
+          library: result.library,
           system: result.system,
           tags: result.tags,
           maxHp: result.maxHp,
@@ -144,6 +165,7 @@ export function CreatureEditor({ creature, onClose }: CreatureEditorProps) {
         type: "ADD_CREATURE",
         creature: createCreature({
           name: result.name,
+          library: result.library,
           system: result.system,
           tags: result.tags,
           maxHp: result.maxHp,
@@ -170,6 +192,20 @@ export function CreatureEditor({ creature, onClose }: CreatureEditorProps) {
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
+        </div>
+        <div className="form-field">
+          <label htmlFor={`${id}-library`}>Creature library</label>
+          <input
+            id={`${id}-library`}
+            list={`${id}-libraries`}
+            value={library}
+            onChange={(event) => setLibrary(event.target.value)}
+          />
+          <datalist id={`${id}-libraries`}>
+            {libraryNames.map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
         </div>
         <div className="form-field">
           <label htmlFor={`${id}-system`}>Game system</label>
