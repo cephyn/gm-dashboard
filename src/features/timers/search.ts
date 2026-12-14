@@ -1,0 +1,20 @@
+import type { SearchQuery, SearchResult } from "../../dashboard/search";
+import { matchesAllTokens, matchesName } from "../../dashboard/search";
+import { formatDuration, timerRemainingMs } from "../../dashboard/timerMath";
+import type { AppDocument } from "../../dashboard/types";
+
+export function searchTimers(document: AppDocument, query: SearchQuery): SearchResult[] {
+  if (query.tokens.length === 0) {
+    return [];
+  }
+  const now = Date.now();
+  return document.session.timers
+    .filter((timer) => matchesAllTokens(query.tokens, [timer.name]))
+    .map((timer) => ({
+      kind: "timer",
+      id: timer.id,
+      title: timer.name,
+      subtitle: formatDuration(timerRemainingMs(timer, now)),
+      nameMatch: matchesName(query.tokens, timer.name),
+    }));
+}
