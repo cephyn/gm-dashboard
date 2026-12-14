@@ -175,6 +175,17 @@ describe("search providers", () => {
     expect(searchTimers(doc, parseSearchQuery("goblin")).map((r) => r.id)).toEqual(["tm2"]);
   });
 
+  it("excludes finished timers from timer search results", () => {
+    const doc = makeDocument();
+    doc.session.timers.push(
+      createTimer({ id: "tm3", name: "Goblin Alarm Finished", status: "finished" }),
+      createTimer({ id: "tm4", name: "Goblin Alarm Paused", status: "paused" }),
+      createTimer({ id: "tm5", name: "Goblin Alarm Running", status: "running" }),
+    );
+    const ids = searchTimers(doc, parseSearchQuery("goblin")).map((r) => r.id);
+    expect(ids).toEqual(["tm2", "tm4", "tm5"]);
+  });
+
   it("searches active trackers by name, pool label, and note", () => {
     const doc = makeDocument();
     expect(searchTrackers(doc, parseSearchQuery("goblin"))).toEqual([

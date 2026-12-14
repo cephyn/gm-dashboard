@@ -9,6 +9,7 @@ export function searchTimers(document: AppDocument, query: SearchQuery): SearchR
   }
   const now = Date.now();
   return document.session.timers
+    .filter((timer) => timer.status !== "finished")
     .filter((timer) => matchesAllTokens(query.tokens, [timer.name]))
     .map((timer) => ({
       kind: "timer",
