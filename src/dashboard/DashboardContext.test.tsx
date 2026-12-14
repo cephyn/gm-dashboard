@@ -1,7 +1,13 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithDashboard } from "../test/renderWithDashboard";
-import { activeSession, createEmptyDocument, createRandomTable, createTimer } from "./document";
+import {
+  activeSession,
+  createEmptyDocument,
+  createEmptySession,
+  createRandomTable,
+  createTimer,
+} from "./document";
 import { useDashboard } from "./DashboardContext";
 import { SAVE_DEBOUNCE_MS, type LoadResult } from "./storage";
 
@@ -110,7 +116,15 @@ describe("DashboardProvider", () => {
     expect(screen.getByTestId("loaded")).toHaveTextContent("true");
     expect(screen.getByTestId("load-error-probe")).toHaveTextContent("Backup created");
     expect(screen.getByTestId("load-error")).toHaveTextContent("Backup created");
-    expect(readDocument()).toEqual(createEmptyDocument());
+    const document = readDocument();
+    expect(document.schemaVersion).toBe(2);
+    expect(document.library).toEqual({ tables: [], creatures: [] });
+    expect(document.workspaces).toHaveLength(1);
+    expect(document.workspaces[0]).toMatchObject({
+      name: "Default",
+      session: createEmptySession(),
+    });
+    expect(document.activeWorkspaceId).toBe(document.workspaces[0].id);
   });
 
   it("ticks running timers without saving until a timer finishes", async () => {

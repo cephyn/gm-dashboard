@@ -7,33 +7,64 @@ import type {
   RandomTable,
   SessionState,
   TimerGroup,
+  Workspace,
 } from "./types";
 
-export const SCHEMA_VERSION = 1 as const;
+export const SCHEMA_VERSION = 2 as const;
+export const DEFAULT_WORKSPACE_NAME = "Default";
+export const UNTITLED_WORKSPACE_NAME = "Untitled workspace";
+
+export function activeWorkspace(document: AppDocument): Workspace {
+  const workspace = document.workspaces.find(
+    (candidate) => candidate.id === document.activeWorkspaceId,
+  );
+  if (!workspace) {
+    throw new Error(`Active workspace not found: ${document.activeWorkspaceId}`);
+  }
+  return workspace;
+}
 
 export function activeSession(document: AppDocument): SessionState {
-  return document.session;
+  return activeWorkspace(document).session;
 }
 
 export function createId(): string {
   return crypto.randomUUID();
 }
 
+export function createEmptySession(): SessionState {
+  return {
+    timers: [],
+    timerGroups: [],
+    panelSizes: {},
+    activeTableIds: [],
+    tableResults: {},
+    trackers: [],
+    openCreatureIds: [],
+    activeCreatureTabId: null,
+    statBlockDrawerExpanded: false,
+  };
+}
+
+export function createWorkspace(overrides?: {
+  id?: string;
+  name?: string;
+  session?: SessionState;
+}): Workspace {
+  return {
+    id: overrides?.id ?? createId(),
+    name: overrides?.name ?? UNTITLED_WORKSPACE_NAME,
+    session: overrides?.session ?? createEmptySession(),
+  };
+}
+
 export function createEmptyDocument(): AppDocument {
+  const workspace = createWorkspace({ name: DEFAULT_WORKSPACE_NAME });
   return {
     schemaVersion: SCHEMA_VERSION,
     library: { tables: [], creatures: [] },
-    session: {
-      timers: [],
-      timerGroups: [],
-      panelSizes: {},
-      activeTableIds: [],
-      tableResults: {},
-      trackers: [],
-      openCreatureIds: [],
-      activeCreatureTabId: null,
-      statBlockDrawerExpanded: false,
-    },
+    workspaces: [workspace],
+    activeWorkspaceId: workspace.id,
   };
 }
 

@@ -97,8 +97,15 @@ export type LibraryState = {
   creatures: Creature[];
 };
 
-export type AppDocument = {
-  schemaVersion: 1;
-  library: LibraryState;
+export type Workspace = {
+  id: string;
+  name: string;
   session: SessionState;
+};
+
+export type AppDocument = {
+  schemaVersion: 2;
+  library: LibraryState;
+  workspaces: Workspace[];
+  activeWorkspaceId: string;
 };

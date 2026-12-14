@@ -3,10 +3,12 @@ import {
   activeSession,
   createCreature,
   createEmptyDocument,
+  createEmptySession,
   createIncrementalTimer,
   createRandomTable,
   createTimer,
   createTracker,
+  createWorkspace,
 } from "./document";
 import { dashboardReducer } from "./reducer";
 import type {
@@ -16,6 +18,7 @@ import type {
   HealthTracker,
   RandomTable,
   RollResult,
+  SessionState,
   Timer,
   TimerGroup,
 } from "./types";
@@ -50,25 +53,23 @@ function makeState(
     statBlockDrawerExpanded?: boolean;
   } = {},
 ): AppDocument {
-  const base = createEmptyDocument();
-  return {
-    ...base,
-    library: {
-      tables: init.tables ?? [],
-      creatures: init.creatures ?? [],
-    },
-    session: {
-      ...activeSession(base),
-      timers: init.timers ?? [],
-      timerGroups: init.timerGroups ?? [],
-      activeTableIds: init.activeTableIds ?? [],
-      tableResults: init.tableResults ?? {},
-      trackers: init.trackers ?? [],
-      openCreatureIds: init.openCreatureIds ?? [],
-      activeCreatureTabId: init.activeCreatureTabId ?? null,
-      statBlockDrawerExpanded: init.statBlockDrawerExpanded ?? false,
-    },
+  const state = createEmptyDocument();
+  state.library = { tables: init.tables ?? [], creatures: init.creatures ?? [] };
+  const session: SessionState = {
+    ...activeSession(state),
+    timers: init.timers ?? [],
+    timerGroups: init.timerGroups ?? [],
+    activeTableIds: init.activeTableIds ?? [],
+    tableResults: init.tableResults ?? {},
+    trackers: init.trackers ?? [],
+    openCreatureIds: init.openCreatureIds ?? [],
+    activeCreatureTabId: init.activeCreatureTabId ?? null,
+    statBlockDrawerExpanded: init.statBlockDrawerExpanded ?? false,
   };
+  state.workspaces = state.workspaces.map((workspace) =>
+    workspace.id === state.activeWorkspaceId ? { ...workspace, session } : workspace,
+  );
+  return state;
 }
 
 const resultA: RollResult = { entryId: "e1", text: "Sword", rolledAt: 100 };
@@ -200,7 +201,14 @@ describe("creature tabs", () => {
 
     const collapsed = {
       ...second,
-      session: { ...activeSession(second), statBlockDrawerExpanded: false },
+      workspaces: second.workspaces.map((workspace) =>
+        workspace.id === second.activeWorkspaceId
+          ? {
+              ...workspace,
+              session: { ...workspace.session, statBlockDrawerExpanded: false },
+            }
+          : workspace,
+      ),
     };
     const reopened = dashboardReducer(collapsed, { type: "OPEN_CREATURE_TAB", creatureId: "c1" });
     expect(activeSession(reopened).openCreatureIds).toEqual(["c1", "c2"]);
@@ -823,5 +831,306 @@ describe("HYDRATE", () => {
   it("returns the supplied document", () => {
     const supplied = makeState({ tables: [makeTable("t1")] });
     expect(dashboardReducer(makeState(), { type: "HYDRATE", document: supplied })).toBe(supplied);
+  });
+});
+
+describe("workspaces", () => {
+  it("creates a blank workspace and switches to it without touching the library", () => {
+    const state = makeState({
+      tables: [makeTable("t1")],
+      creatures: [makeCreature("c1")],
+    });
+    const next = dashboardReducer(state, {
+      type: "CREATE_WORKSPACE",
+      id: "ws-2",
+      name: "  Combat  ",
+    });
+
+    expect(next.workspaces.map((workspace) => workspace.id)).toEqual([
+      state.activeWorkspaceId,
+      "ws-2",
+    ]);
+    expect(next.workspaces[1]).toEqual({
+      id: "ws-2",
+      name: "Combat",
+      session: createEmptySession(),
+    });
+    expect(next.activeWorkspaceId).toBe("ws-2");
+    expect(next.library).toBe(state.library);
+  });
+
+  it("saves the current session as a deep-copied named workspace and switches to it", () => {
+    const state = makeState({
+      tables: [makeTable("t1")],
+      creatures: [makeCreature("c1")],
+      activeTableIds: ["t1"],
+      tableResults: { t1: resultA },
+      trackers: [makeTracker("h1", { current: 4, max: 10, creatureId: "c1" })],
+      timers: [
+        makeTimer("tm1", { status: "running", remainingMs: 30_000, endsAt: 90_000 }),
+      ],
+    });
+    const withPanelSize = dashboardReducer(state, {
+      type: "SET_PANEL_SIZE",
+      panel: "sidebarWidth",
+      size: 300,
+    });
+    const sourceId = withPanelSize.activeWorkspaceId;
+
+    const next = dashboardReducer(withPanelSize, {
+      type: "SAVE_WORKSPACE_AS",
+      id: "ws-2",
+      name: "  Combat  ",
+    });
+
+    expect(next.activeWorkspaceId).toBe("ws-2");
+    const source = activeSession(withPanelSize);
+    const saved = activeSession(next);
+    expect(saved).toEqual(source);
+    expect(saved).not.toBe(source);
+    expect(saved.trackers[0]).not.toBe(source.trackers[0]);
+    expect(saved.timers[0]).not.toBe(source.timers[0]);
+    expect(saved.tableResults).not.toBe(source.tableResults);
+    expect(saved.panelSizes).not.toBe(source.panelSizes);
+    expect(saved.trackers[0].current).toBe(4);
+    expect(saved.timers[0]).toMatchObject({ status: "running", remainingMs: 30_000 });
+    expect(saved.tableResults).toEqual({ t1: resultA });
+    expect(saved.panelSizes).toEqual({ sidebarWidth: 300 });
+
+    const adjusted = dashboardReducer(next, {
+      type: "ADJUST_TRACKER",
+      id: "h1",
+      delta: -1,
+    });
+    const sourceAfter = adjusted.workspaces.find((workspace) => workspace.id === sourceId)!;
+    expect(sourceAfter.session.trackers[0].current).toBe(4);
+    expect(activeSession(adjusted).trackers[0].current).toBe(3);
+
+    const sameName = dashboardReducer(next, {
+      type: "SAVE_WORKSPACE_AS",
+      id: "ws-3",
+      name: "Combat",
+    });
+    expect(sameName.workspaces).toHaveLength(3);
+    expect(sameName.activeWorkspaceId).toBe("ws-3");
+  });
+
+  it("rejects blank workspace names and duplicate workspace ids", () => {
+    const state = makeState();
+    const existingId = state.activeWorkspaceId;
+
+    expect(
+      dashboardReducer(state, { type: "CREATE_WORKSPACE", id: "ws-2", name: "   " }),
+    ).toBe(state);
+    expect(
+      dashboardReducer(state, { type: "CREATE_WORKSPACE", id: existingId, name: "Dup" }),
+    ).toBe(state);
+    expect(
+      dashboardReducer(state, { type: "SAVE_WORKSPACE_AS", id: "ws-2", name: "   " }),
+    ).toBe(state);
+    expect(
+      dashboardReducer(state, { type: "SAVE_WORKSPACE_AS", id: existingId, name: "Dup" }),
+    ).toBe(state);
+  });
+
+  it("switches active workspace and keeps session edits isolated", () => {
+    const state = makeState({
+      trackers: [makeTracker("h1", { name: "Source" })],
+    });
+    const sourceId = state.activeWorkspaceId;
+    const created = dashboardReducer(state, {
+      type: "CREATE_WORKSPACE",
+      id: "ws-2",
+      name: "Combat",
+    });
+
+    expect(dashboardReducer(created, { type: "SWITCH_WORKSPACE", id: "missing" })).toBe(created);
+    expect(dashboardReducer(created, { type: "SWITCH_WORKSPACE", id: "ws-2" })).toBe(created);
+
+    const onSecond = dashboardReducer(created, {
+      type: "ADD_TRACKER",
+      tracker: makeTracker("h2", { name: "Added" }),
+    });
+    expect(activeSession(onSecond).trackers.map((tracker) => tracker.id)).toEqual(["h2"]);
+    expect(
+      onSecond.workspaces.find((workspace) => workspace.id === sourceId)!.session.trackers.map(
+        (tracker) => tracker.id,
+      ),
+    ).toEqual(["h1"]);
+
+    const switched = dashboardReducer(onSecond, { type: "SWITCH_WORKSPACE", id: sourceId });
+    expect(switched.activeWorkspaceId).toBe(sourceId);
+    const editedSource = dashboardReducer(switched, {
+      type: "ADD_TRACKER",
+      tracker: makeTracker("h3", { name: "Source edit" }),
+    });
+    expect(activeSession(editedSource).trackers.map((tracker) => tracker.id)).toEqual([
+      "h1",
+      "h3",
+    ]);
+    expect(
+      editedSource.workspaces
+        .find((workspace) => workspace.id === "ws-2")!
+        .session.trackers.map((tracker) => tracker.id),
+    ).toEqual(["h2"]);
+  });
+
+  it("renames a workspace and ignores blank or unchanged names", () => {
+    const state = makeState();
+    const id = state.activeWorkspaceId;
+
+    const renamed = dashboardReducer(state, {
+      type: "RENAME_WORKSPACE",
+      id,
+      name: "  Combat  ",
+    });
+    expect(renamed.workspaces[0].name).toBe("Combat");
+    expect(renamed.workspaces[0].session).toBe(state.workspaces[0].session);
+
+    expect(
+      dashboardReducer(renamed, { type: "RENAME_WORKSPACE", id, name: "   " }),
+    ).toBe(renamed);
+    expect(
+      dashboardReducer(renamed, { type: "RENAME_WORKSPACE", id, name: "Combat" }),
+    ).toBe(renamed);
+    expect(
+      dashboardReducer(renamed, { type: "RENAME_WORKSPACE", id, name: "  Combat  " }),
+    ).toBe(renamed);
+    expect(
+      dashboardReducer(renamed, { type: "RENAME_WORKSPACE", id: "missing", name: "Other" }),
+    ).toBe(renamed);
+  });
+
+  it("deletes a workspace by selecting the next or previous workspace and blocks deleting the last one", () => {
+    const base = makeState();
+    const firstId = base.activeWorkspaceId;
+    const seeded: AppDocument = {
+      ...base,
+      workspaces: [
+        ...base.workspaces,
+        createWorkspace({ id: "ws-2", name: "Second" }),
+        createWorkspace({ id: "ws-3", name: "Third" }),
+      ],
+      activeWorkspaceId: "ws-2",
+    };
+
+    const deletedMiddle = dashboardReducer(seeded, {
+      type: "DELETE_WORKSPACE",
+      id: "ws-2",
+    });
+    expect(deletedMiddle.workspaces.map((workspace) => workspace.id)).toEqual([
+      firstId,
+      "ws-3",
+    ]);
+    expect(deletedMiddle.activeWorkspaceId).toBe("ws-3");
+
+    const activeFirst = dashboardReducer(seeded, {
+      type: "SWITCH_WORKSPACE",
+      id: firstId,
+    });
+    const deletedFirst = dashboardReducer(activeFirst, {
+      type: "DELETE_WORKSPACE",
+      id: firstId,
+    });
+    expect(deletedFirst.workspaces.map((workspace) => workspace.id)).toEqual(["ws-2", "ws-3"]);
+    expect(deletedFirst.activeWorkspaceId).toBe("ws-2");
+
+    const deletedInactive = dashboardReducer(seeded, {
+      type: "DELETE_WORKSPACE",
+      id: "ws-3",
+    });
+    expect(deletedInactive.activeWorkspaceId).toBe("ws-2");
+    expect(deletedInactive.workspaces.map((workspace) => workspace.id)).toEqual([
+      firstId,
+      "ws-2",
+    ]);
+
+    const single = dashboardReducer(seeded, { type: "DELETE_WORKSPACE", id: "ws-3" });
+    const oneMore = dashboardReducer(single, { type: "DELETE_WORKSPACE", id: "ws-2" });
+    expect(oneMore.workspaces).toHaveLength(1);
+    expect(oneMore.activeWorkspaceId).toBe(firstId);
+    expect(dashboardReducer(oneMore, { type: "DELETE_WORKSPACE", id: firstId })).toBe(oneMore);
+    expect(dashboardReducer(seeded, { type: "DELETE_WORKSPACE", id: "missing" })).toBe(seeded);
+  });
+
+  it("deletes a table from every workspace", () => {
+    const state = makeState({
+      tables: [makeTable("t1"), makeTable("t2")],
+    });
+    const originalId = state.activeWorkspaceId;
+    let doc = dashboardReducer(state, { type: "ADD_ACTIVE_TABLE", tableId: "t1" });
+    doc = dashboardReducer(doc, { type: "ADD_ACTIVE_TABLE", tableId: "t2" });
+    doc = dashboardReducer(doc, {
+      type: "SET_TABLE_RESULT",
+      tableId: "t1",
+      result: resultA,
+    });
+    doc = dashboardReducer(doc, {
+      type: "SET_TABLE_RESULT",
+      tableId: "t2",
+      result: resultB,
+    });
+    doc = dashboardReducer(doc, { type: "CREATE_WORKSPACE", id: "ws-2", name: "Combat" });
+    doc = dashboardReducer(doc, { type: "ADD_ACTIVE_TABLE", tableId: "t1" });
+    doc = dashboardReducer(doc, {
+      type: "SET_TABLE_RESULT",
+      tableId: "t1",
+      result: resultB,
+    });
+
+    const next = dashboardReducer(doc, { type: "DELETE_TABLE", id: "t1" });
+
+    expect(next.library.tables.map((table) => table.id)).toEqual(["t2"]);
+    for (const workspace of next.workspaces) {
+      expect(workspace.session.activeTableIds).not.toContain("t1");
+      expect(workspace.session.tableResults.t1).toBeUndefined();
+    }
+    const original = next.workspaces.find((workspace) => workspace.id === originalId)!;
+    expect(original.session.activeTableIds).toEqual(["t2"]);
+    expect(original.session.tableResults).toEqual({ t2: resultB });
+    const combat = next.workspaces.find((workspace) => workspace.id === "ws-2")!;
+    expect(combat.session.activeTableIds).toEqual([]);
+    expect(combat.session.tableResults).toEqual({});
+    expect(dashboardReducer(next, { type: "DELETE_TABLE", id: "missing" })).toBe(next);
+  });
+
+  it("deletes a creature from every workspace, closing tabs and clearing tracker links", () => {
+    const state = makeState({
+      creatures: [makeCreature("c1"), makeCreature("c2")],
+      openCreatureIds: ["c1", "c2"],
+      activeCreatureTabId: "c2",
+      statBlockDrawerExpanded: true,
+      trackers: [
+        makeTracker("h1", { creatureId: "c2" }),
+        makeTracker("h2", { creatureId: "c1" }),
+      ],
+    });
+    const originalId = state.activeWorkspaceId;
+    let doc = dashboardReducer(state, {
+      type: "CREATE_WORKSPACE",
+      id: "ws-2",
+      name: "Combat",
+    });
+    doc = dashboardReducer(doc, { type: "OPEN_CREATURE_TAB", creatureId: "c2" });
+    doc = dashboardReducer(doc, {
+      type: "ADD_TRACKER",
+      tracker: makeTracker("h3", { creatureId: "c2" }),
+    });
+
+    const next = dashboardReducer(doc, { type: "DELETE_CREATURE", id: "c2" });
+
+    expect(next.library.creatures.map((creature) => creature.id)).toEqual(["c1"]);
+    const original = next.workspaces.find((workspace) => workspace.id === originalId)!;
+    expect(original.session.openCreatureIds).toEqual(["c1"]);
+    expect(original.session.activeCreatureTabId).toBe("c1");
+    expect(original.session.statBlockDrawerExpanded).toBe(true);
+    expect(original.session.trackers[0].creatureId).toBeUndefined();
+    expect(original.session.trackers[1].creatureId).toBe("c1");
+    const combat = next.workspaces.find((workspace) => workspace.id === "ws-2")!;
+    expect(combat.session.openCreatureIds).toEqual([]);
+    expect(combat.session.activeCreatureTabId).toBeNull();
+    expect(combat.session.statBlockDrawerExpanded).toBe(false);
+    expect(combat.session.trackers[0].creatureId).toBeUndefined();
+    expect(dashboardReducer(next, { type: "DELETE_CREATURE", id: "missing" })).toBe(next);
   });
 });

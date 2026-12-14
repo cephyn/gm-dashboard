@@ -1,3 +1,4 @@
+import { activeWorkspace, createWorkspace } from "./document";
 import type {
   AppDocument,
   Creature,
@@ -12,6 +13,11 @@ import type {
 
 export type DashboardAction =
   | { type: "HYDRATE"; document: AppDocument }
+  | { type: "SWITCH_WORKSPACE"; id: string }
+  | { type: "CREATE_WORKSPACE"; id: string; name: string }
+  | { type: "SAVE_WORKSPACE_AS"; id: string; name: string }
+  | { type: "RENAME_WORKSPACE"; id: string; name: string }
+  | { type: "DELETE_WORKSPACE"; id: string }
   | { type: "ADD_TABLE"; table: RandomTable }
   | { type: "UPDATE_TABLE"; table: RandomTable }
   | { type: "DELETE_TABLE"; id: string }
@@ -44,8 +50,19 @@ export type DashboardAction =
   | { type: "REMOVE_TIMER"; id: string }
   | { type: "SET_PANEL_SIZE"; panel: PanelSizeKey; size: number };
 
-function withSession(state: AppDocument, session: SessionState): AppDocument {
-  return { ...state, session };
+function updateActiveSession(
+  state: AppDocument,
+  update: (session: SessionState) => SessionState,
+): AppDocument {
+  const workspace = activeWorkspace(state);
+  const session = update(workspace.session);
+  if (session === workspace.session) return state;
+  return {
+    ...state,
+    workspaces: state.workspaces.map((candidate) =>
+      candidate.id === workspace.id ? { ...candidate, session } : candidate,
+    ),
+  };
 }
 
 function timerGroupId(timer: Timer): string | undefined {
@@ -69,38 +86,38 @@ function timersEqual(a: Timer, b: Timer): boolean {
 }
 
 function updateTimer(
-  state: AppDocument,
+  session: SessionState,
   id: string,
   update: (timer: Timer) => Timer,
-): AppDocument {
-  const index = state.session.timers.findIndex((timer) => timer.id === id);
-  if (index === -1) return state;
-  const current = state.session.timers[index];
+): SessionState {
+  const index = session.timers.findIndex((timer) => timer.id === id);
+  if (index === -1) return session;
+  const current = session.timers[index];
   const next = update(current);
-  if (timersEqual(current, next)) return state;
-  const timers = state.session.timers.slice();
+  if (timersEqual(current, next)) return session;
+  const timers = session.timers.slice();
   timers[index] = next;
-  return withSession(state, { ...state.session, timers });
+  return { ...session, timers };
 }
 
 function pruneTimerGroups(
-  state: AppDocument,
+  session: SessionState,
   candidateGroupIds: Array<string | undefined>,
-): AppDocument {
+): SessionState {
   const candidates = new Set(
     candidateGroupIds.filter((id): id is string => id !== undefined),
   );
-  if (candidates.size === 0) return state;
+  if (candidates.size === 0) return session;
   const used = new Set(
-    state.session.timers
+    session.timers
       .map(timerGroupId)
       .filter((id): id is string => id !== undefined),
   );
-  const timerGroups = state.session.timerGroups.filter(
+  const timerGroups = session.timerGroups.filter(
     (group) => used.has(group.id) || !candidates.has(group.id),
   );
-  if (timerGroups.length === state.session.timerGroups.length) return state;
-  return withSession(state, { ...state.session, timerGroups });
+  if (timerGroups.length === session.timerGroups.length) return session;
+  return { ...session, timerGroups };
 }
 
 function closeCreatureTab(session: SessionState, creatureId: string): SessionState {
@@ -120,10 +137,96 @@ function closeCreatureTab(session: SessionState, creatureId: string): SessionSta
   return { ...session, openCreatureIds, activeCreatureTabId, statBlockDrawerExpanded };
 }
 
+function removeTableFromSession(session: SessionState, tableId: string): SessionState {
+  const hasActive = session.activeTableIds.includes(tableId);
+  const hasResult = Object.prototype.hasOwnProperty.call(session.tableResults, tableId);
+  if (!hasActive && !hasResult) return session;
+  const activeTableIds = hasActive
+    ? session.activeTableIds.filter((id) => id !== tableId)
+    : session.activeTableIds;
+  let tableResults = session.tableResults;
+  if (hasResult) {
+    tableResults = { ...session.tableResults };
+    delete tableResults[tableId];
+  }
+  return { ...session, activeTableIds, tableResults };
+}
+
+function removeCreatureFromSession(session: SessionState, creatureId: string): SessionState {
+  let next = closeCreatureTab(session, creatureId);
+  if (next.trackers.some((tracker) => tracker.creatureId === creatureId)) {
+    next = {
+      ...next,
+      trackers: next.trackers.map((tracker) =>
+        tracker.creatureId === creatureId ? { ...tracker, creatureId: undefined } : tracker,
+      ),
+    };
+  }
+  return next;
+}
+
 export function dashboardReducer(state: AppDocument, action: DashboardAction): AppDocument {
   switch (action.type) {
     case "HYDRATE":
       return action.document;
+
+    case "SWITCH_WORKSPACE": {
+      if (action.id === state.activeWorkspaceId) return state;
+      if (!state.workspaces.some((workspace) => workspace.id === action.id)) return state;
+      return { ...state, activeWorkspaceId: action.id };
+    }
+
+    case "CREATE_WORKSPACE": {
+      const name = action.name.trim();
+      if (!name) return state;
+      if (state.workspaces.some((workspace) => workspace.id === action.id)) return state;
+      const workspace = createWorkspace({ id: action.id, name });
+      return {
+        ...state,
+        workspaces: [...state.workspaces, workspace],
+        activeWorkspaceId: workspace.id,
+      };
+    }
+
+    case "SAVE_WORKSPACE_AS": {
+      const name = action.name.trim();
+      if (!name) return state;
+      if (state.workspaces.some((workspace) => workspace.id === action.id)) return state;
+      const workspace = createWorkspace({
+        id: action.id,
+        name,
+        session: structuredClone(activeWorkspace(state).session),
+      });
+      return {
+        ...state,
+        workspaces: [...state.workspaces, workspace],
+        activeWorkspaceId: workspace.id,
+      };
+    }
+
+    case "RENAME_WORKSPACE": {
+      const name = action.name.trim();
+      if (!name) return state;
+      const workspace = state.workspaces.find((candidate) => candidate.id === action.id);
+      if (!workspace || workspace.name === name) return state;
+      return {
+        ...state,
+        workspaces: state.workspaces.map((candidate) =>
+          candidate.id === action.id ? { ...candidate, name } : candidate,
+        ),
+      };
+    }
+
+    case "DELETE_WORKSPACE": {
+      const index = state.workspaces.findIndex((workspace) => workspace.id === action.id);
+      if (index === -1 || state.workspaces.length <= 1) return state;
+      const workspaces = state.workspaces.filter((workspace) => workspace.id !== action.id);
+      let activeWorkspaceId = state.activeWorkspaceId;
+      if (activeWorkspaceId === action.id) {
+        activeWorkspaceId = workspaces[Math.min(index, workspaces.length - 1)].id;
+      }
+      return { ...state, workspaces, activeWorkspaceId };
+    }
 
     case "ADD_TABLE":
       return {
@@ -142,13 +245,14 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
     case "DELETE_TABLE": {
       if (!state.library.tables.some((table) => table.id === action.id)) return state;
       const tables = state.library.tables.filter((table) => table.id !== action.id);
-      const activeTableIds = state.session.activeTableIds.filter((id) => id !== action.id);
-      const tableResults: Record<string, RollResult> = { ...state.session.tableResults };
-      delete tableResults[action.id];
+      const workspaces = state.workspaces.map((workspace) => {
+        const session = removeTableFromSession(workspace.session, action.id);
+        return session === workspace.session ? workspace : { ...workspace, session };
+      });
       return {
         ...state,
         library: { ...state.library, tables },
-        session: { ...state.session, activeTableIds, tableResults },
+        workspaces,
       };
     }
 
@@ -171,302 +275,324 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
     case "DELETE_CREATURE": {
       if (!state.library.creatures.some((creature) => creature.id === action.id)) return state;
       const creatures = state.library.creatures.filter((creature) => creature.id !== action.id);
-      let session = closeCreatureTab(state.session, action.id);
-      if (session.trackers.some((tracker) => tracker.creatureId === action.id)) {
-        session = {
+      const workspaces = state.workspaces.map((workspace) => {
+        const session = removeCreatureFromSession(workspace.session, action.id);
+        return session === workspace.session ? workspace : { ...workspace, session };
+      });
+      return { ...state, library: { ...state.library, creatures }, workspaces };
+    }
+
+    case "ADD_ACTIVE_TABLE":
+      return updateActiveSession(state, (session) => {
+        if (!state.library.tables.some((table) => table.id === action.tableId)) return session;
+        if (session.activeTableIds.includes(action.tableId)) return session;
+        return {
           ...session,
-          trackers: session.trackers.map((tracker) =>
-            tracker.creatureId === action.id ? { ...tracker, creatureId: undefined } : tracker,
-          ),
+          activeTableIds: [...session.activeTableIds, action.tableId],
         };
-      }
-      return { ...state, library: { ...state.library, creatures }, session };
-    }
-
-    case "ADD_ACTIVE_TABLE": {
-      if (!state.library.tables.some((table) => table.id === action.tableId)) return state;
-      if (state.session.activeTableIds.includes(action.tableId)) return state;
-      return withSession(state, {
-        ...state.session,
-        activeTableIds: [...state.session.activeTableIds, action.tableId],
-      });
-    }
-
-    case "REMOVE_ACTIVE_TABLE": {
-      if (!state.session.activeTableIds.includes(action.tableId)) return state;
-      return withSession(state, {
-        ...state.session,
-        activeTableIds: state.session.activeTableIds.filter((id) => id !== action.tableId),
-      });
-    }
-
-    case "SET_TABLE_RESULT": {
-      if (!state.session.activeTableIds.includes(action.tableId)) return state;
-      const existing = state.session.tableResults[action.tableId];
-      if (
-        existing &&
-        existing.entryId === action.result.entryId &&
-        existing.text === action.result.text &&
-        existing.rolledAt === action.result.rolledAt
-      ) {
-        return state;
-      }
-      return withSession(state, {
-        ...state.session,
-        tableResults: { ...state.session.tableResults, [action.tableId]: action.result },
-      });
-    }
-
-    case "OPEN_CREATURE_TAB": {
-      const isOpen = state.session.openCreatureIds.includes(action.creatureId);
-      if (
-        isOpen &&
-        state.session.activeCreatureTabId === action.creatureId &&
-        state.session.statBlockDrawerExpanded
-      ) {
-        return state;
-      }
-      return withSession(state, {
-        ...state.session,
-        openCreatureIds: isOpen
-          ? state.session.openCreatureIds
-          : [...state.session.openCreatureIds, action.creatureId],
-        activeCreatureTabId: action.creatureId,
-        statBlockDrawerExpanded: true,
-      });
-    }
-
-    case "SELECT_CREATURE_TAB": {
-      if (!state.session.openCreatureIds.includes(action.creatureId)) return state;
-      if (
-        state.session.activeCreatureTabId === action.creatureId &&
-        state.session.statBlockDrawerExpanded
-      ) {
-        return state;
-      }
-      return withSession(state, {
-        ...state.session,
-        activeCreatureTabId: action.creatureId,
-        statBlockDrawerExpanded: true,
-      });
-    }
-
-    case "TOGGLE_CREATURE_DRAWER": {
-      if (state.session.openCreatureIds.length === 0) return state;
-      return withSession(state, {
-        ...state.session,
-        statBlockDrawerExpanded: !state.session.statBlockDrawerExpanded,
-      });
-    }
-
-    case "CLOSE_CREATURE_TAB": {
-      const session = closeCreatureTab(state.session, action.creatureId);
-      if (session === state.session) return state;
-      return withSession(state, session);
-    }
-
-    case "ADD_TRACKER":
-      return withSession(state, {
-        ...state.session,
-        trackers: [...state.session.trackers, action.tracker],
       });
 
-    case "UPDATE_TRACKER": {
-      const index = state.session.trackers.findIndex(
-        (tracker) => tracker.id === action.tracker.id,
-      );
-      if (index === -1 || state.session.trackers[index] === action.tracker) return state;
-      const trackers = state.session.trackers.slice();
-      trackers[index] = action.tracker;
-      return withSession(state, { ...state.session, trackers });
-    }
-
-    case "ADJUST_TRACKER": {
-      const index = state.session.trackers.findIndex((tracker) => tracker.id === action.id);
-      if (index === -1 || action.delta === 0) return state;
-      const current = state.session.trackers[index];
-      const trackers = state.session.trackers.slice();
-      trackers[index] = { ...current, current: current.current + action.delta };
-      return withSession(state, { ...state.session, trackers });
-    }
-
-    case "RESET_TRACKER": {
-      const index = state.session.trackers.findIndex((tracker) => tracker.id === action.id);
-      if (index === -1) return state;
-      const current = state.session.trackers[index];
-      if (current.current === current.max) return state;
-      const trackers = state.session.trackers.slice();
-      trackers[index] = { ...current, current: current.max };
-      return withSession(state, { ...state.session, trackers });
-    }
-
-    case "REMOVE_TRACKER": {
-      if (!state.session.trackers.some((tracker) => tracker.id === action.id)) return state;
-      return withSession(state, {
-        ...state.session,
-        trackers: state.session.trackers.filter((tracker) => tracker.id !== action.id),
-      });
-    }
-
-    case "ADD_TIMER":
-      return withSession(state, {
-        ...state.session,
-        timers: [...state.session.timers, action.timer],
+    case "REMOVE_ACTIVE_TABLE":
+      return updateActiveSession(state, (session) => {
+        if (!session.activeTableIds.includes(action.tableId)) return session;
+        return {
+          ...session,
+          activeTableIds: session.activeTableIds.filter((id) => id !== action.tableId),
+        };
       });
 
-    case "ADD_TIMER_GROUP": {
-      if (state.session.timerGroups.some((group) => group.id === action.group.id)) {
-        return state;
-      }
-      return withSession(state, {
-        ...state.session,
-        timerGroups: [...state.session.timerGroups, action.group],
-      });
-    }
-
-    case "UPDATE_TIMER": {
-      const previous = state.session.timers.find((timer) => timer.id === action.timer.id);
-      if (!previous) return state;
-      const updated = updateTimer(state, action.timer.id, (timer) => {
-        if (action.timer.type === "incremental") {
-          if (timer.type !== "incremental" || action.timer.initialValue !== timer.initialValue) {
-            return { ...action.timer, value: action.timer.initialValue };
-          }
-          return { ...action.timer, value: timer.value };
-        }
-        if (action.timer.durationMs !== timer.durationMs) {
-          return {
-            ...action.timer,
-            status: "idle",
-            remainingMs: action.timer.durationMs,
-            endsAt: undefined,
-          };
+    case "SET_TABLE_RESULT":
+      return updateActiveSession(state, (session) => {
+        if (!session.activeTableIds.includes(action.tableId)) return session;
+        const existing = session.tableResults[action.tableId];
+        if (
+          existing &&
+          existing.entryId === action.result.entryId &&
+          existing.text === action.result.text &&
+          existing.rolledAt === action.result.rolledAt
+        ) {
+          return session;
         }
         return {
-          ...action.timer,
-          status: timer.status,
-          remainingMs: timer.remainingMs,
-          endsAt: timer.endsAt,
+          ...session,
+          tableResults: { ...session.tableResults, [action.tableId]: action.result },
         };
       });
-      if (updated === state) return state;
-      return pruneTimerGroups(updated, [
-        timerGroupId(previous),
-        timerGroupId(action.timer),
-      ]);
-    }
+
+    case "OPEN_CREATURE_TAB":
+      return updateActiveSession(state, (session) => {
+        const isOpen = session.openCreatureIds.includes(action.creatureId);
+        if (
+          isOpen &&
+          session.activeCreatureTabId === action.creatureId &&
+          session.statBlockDrawerExpanded
+        ) {
+          return session;
+        }
+        return {
+          ...session,
+          openCreatureIds: isOpen
+            ? session.openCreatureIds
+            : [...session.openCreatureIds, action.creatureId],
+          activeCreatureTabId: action.creatureId,
+          statBlockDrawerExpanded: true,
+        };
+      });
+
+    case "SELECT_CREATURE_TAB":
+      return updateActiveSession(state, (session) => {
+        if (!session.openCreatureIds.includes(action.creatureId)) return session;
+        if (
+          session.activeCreatureTabId === action.creatureId &&
+          session.statBlockDrawerExpanded
+        ) {
+          return session;
+        }
+        return {
+          ...session,
+          activeCreatureTabId: action.creatureId,
+          statBlockDrawerExpanded: true,
+        };
+      });
+
+    case "TOGGLE_CREATURE_DRAWER":
+      return updateActiveSession(state, (session) => {
+        if (session.openCreatureIds.length === 0) return session;
+        return {
+          ...session,
+          statBlockDrawerExpanded: !session.statBlockDrawerExpanded,
+        };
+      });
+
+    case "CLOSE_CREATURE_TAB":
+      return updateActiveSession(state, (session) =>
+        closeCreatureTab(session, action.creatureId),
+      );
+
+    case "ADD_TRACKER":
+      return updateActiveSession(state, (session) => ({
+        ...session,
+        trackers: [...session.trackers, action.tracker],
+      }));
+
+    case "UPDATE_TRACKER":
+      return updateActiveSession(state, (session) => {
+        const index = session.trackers.findIndex(
+          (tracker) => tracker.id === action.tracker.id,
+        );
+        if (index === -1 || session.trackers[index] === action.tracker) return session;
+        const trackers = session.trackers.slice();
+        trackers[index] = action.tracker;
+        return { ...session, trackers };
+      });
+
+    case "ADJUST_TRACKER":
+      return updateActiveSession(state, (session) => {
+        const index = session.trackers.findIndex((tracker) => tracker.id === action.id);
+        if (index === -1 || action.delta === 0) return session;
+        const current = session.trackers[index];
+        const trackers = session.trackers.slice();
+        trackers[index] = { ...current, current: current.current + action.delta };
+        return { ...session, trackers };
+      });
+
+    case "RESET_TRACKER":
+      return updateActiveSession(state, (session) => {
+        const index = session.trackers.findIndex((tracker) => tracker.id === action.id);
+        if (index === -1) return session;
+        const current = session.trackers[index];
+        if (current.current === current.max) return session;
+        const trackers = session.trackers.slice();
+        trackers[index] = { ...current, current: current.max };
+        return { ...session, trackers };
+      });
+
+    case "REMOVE_TRACKER":
+      return updateActiveSession(state, (session) => {
+        if (!session.trackers.some((tracker) => tracker.id === action.id)) return session;
+        return {
+          ...session,
+          trackers: session.trackers.filter((tracker) => tracker.id !== action.id),
+        };
+      });
+
+    case "ADD_TIMER":
+      return updateActiveSession(state, (session) => ({
+        ...session,
+        timers: [...session.timers, action.timer],
+      }));
+
+    case "ADD_TIMER_GROUP":
+      return updateActiveSession(state, (session) => {
+        if (session.timerGroups.some((group) => group.id === action.group.id)) {
+          return session;
+        }
+        return {
+          ...session,
+          timerGroups: [...session.timerGroups, action.group],
+        };
+      });
+
+    case "UPDATE_TIMER":
+      return updateActiveSession(state, (session) => {
+        const previous = session.timers.find((timer) => timer.id === action.timer.id);
+        if (!previous) return session;
+        const updated = updateTimer(session, action.timer.id, (timer) => {
+          if (action.timer.type === "incremental") {
+            if (timer.type !== "incremental" || action.timer.initialValue !== timer.initialValue) {
+              return { ...action.timer, value: action.timer.initialValue };
+            }
+            return { ...action.timer, value: timer.value };
+          }
+          if (action.timer.durationMs !== timer.durationMs) {
+            return {
+              ...action.timer,
+              status: "idle",
+              remainingMs: action.timer.durationMs,
+              endsAt: undefined,
+            };
+          }
+          return {
+            ...action.timer,
+            status: timer.status,
+            remainingMs: timer.remainingMs,
+            endsAt: timer.endsAt,
+          };
+        });
+        if (updated === session) return session;
+        return pruneTimerGroups(updated, [
+          timerGroupId(previous),
+          timerGroupId(action.timer),
+        ]);
+      });
 
     case "START_TIMER":
-      return updateTimer(state, action.id, (timer) => {
-        if (timer.type === "incremental") return timer;
-        if (timer.status !== "idle" && timer.status !== "paused") return timer;
-        return { ...timer, status: "running", endsAt: action.now + timer.remainingMs };
-      });
+      return updateActiveSession(state, (session) =>
+        updateTimer(session, action.id, (timer) => {
+          if (timer.type === "incremental") return timer;
+          if (timer.status !== "idle" && timer.status !== "paused") return timer;
+          return { ...timer, status: "running", endsAt: action.now + timer.remainingMs };
+        }),
+      );
 
     case "PAUSE_TIMER":
-      return updateTimer(state, action.id, (timer) => {
-        if (timer.type === "incremental") return timer;
-        if (timer.status !== "running") return timer;
-        const remaining =
-          timer.endsAt !== undefined
-            ? Math.max(0, timer.endsAt - action.now)
-            : Math.max(0, timer.remainingMs);
-        if (remaining <= 0) {
-          return { ...timer, remainingMs: 0, status: "finished", endsAt: undefined };
-        }
-        return { ...timer, remainingMs: remaining, status: "paused", endsAt: undefined };
-      });
+      return updateActiveSession(state, (session) =>
+        updateTimer(session, action.id, (timer) => {
+          if (timer.type === "incremental") return timer;
+          if (timer.status !== "running") return timer;
+          const remaining =
+            timer.endsAt !== undefined
+              ? Math.max(0, timer.endsAt - action.now)
+              : Math.max(0, timer.remainingMs);
+          if (remaining <= 0) {
+            return { ...timer, remainingMs: 0, status: "finished", endsAt: undefined };
+          }
+          return { ...timer, remainingMs: remaining, status: "paused", endsAt: undefined };
+        }),
+      );
 
     case "RESET_TIMER":
-      return updateTimer(state, action.id, (timer) =>
-        timer.type === "incremental"
-          ? { ...timer, value: timer.initialValue }
-          : {
-              ...timer,
-              status: "idle",
-              remainingMs: timer.durationMs,
-              endsAt: undefined,
-            },
+      return updateActiveSession(state, (session) =>
+        updateTimer(session, action.id, (timer) =>
+          timer.type === "incremental"
+            ? { ...timer, value: timer.initialValue }
+            : {
+                ...timer,
+                status: "idle",
+                remainingMs: timer.durationMs,
+                endsAt: undefined,
+              },
+        ),
       );
 
     case "ADJUST_TIMER":
-      return updateTimer(state, action.id, (timer) => {
-        if (timer.type === "incremental") return timer;
-        if (timer.status !== "idle" && timer.status !== "paused") return timer;
-        const remaining = Math.min(
-          timer.durationMs,
-          Math.max(0, timer.remainingMs + action.deltaMs),
-        );
-        if (remaining <= 0) {
-          return { ...timer, remainingMs: 0, status: "finished", endsAt: undefined };
-        }
-        return { ...timer, remainingMs: remaining, endsAt: undefined };
-      });
+      return updateActiveSession(state, (session) =>
+        updateTimer(session, action.id, (timer) => {
+          if (timer.type === "incremental") return timer;
+          if (timer.status !== "idle" && timer.status !== "paused") return timer;
+          const remaining = Math.min(
+            timer.durationMs,
+            Math.max(0, timer.remainingMs + action.deltaMs),
+          );
+          if (remaining <= 0) {
+            return { ...timer, remainingMs: 0, status: "finished", endsAt: undefined };
+          }
+          return { ...timer, remainingMs: remaining, endsAt: undefined };
+        }),
+      );
 
     case "ADJUST_INCREMENTAL_TIMER":
-      return updateTimer(state, action.id, (timer) => {
-        if (timer.type !== "incremental") return timer;
-        const value = timer.value + action.delta;
-        if (value < 0 || !Number.isSafeInteger(value)) return timer;
-        return { ...timer, value };
-      });
+      return updateActiveSession(state, (session) =>
+        updateTimer(session, action.id, (timer) => {
+          if (timer.type !== "incremental") return timer;
+          const value = timer.value + action.delta;
+          if (value < 0 || !Number.isSafeInteger(value)) return timer;
+          return { ...timer, value };
+        }),
+      );
 
-    case "ADJUST_TIMER_GROUP": {
-      if (!state.session.timerGroups.some((group) => group.id === action.groupId)) {
-        return state;
-      }
-      let changed = false;
-      const timers = state.session.timers.map((timer) => {
-        if (timer.type !== "incremental" || timer.groupId !== action.groupId) return timer;
-        const value = timer.value + action.delta;
-        if (value < 0 || !Number.isSafeInteger(value)) return timer;
-        changed = true;
-        return { ...timer, value };
+    case "ADJUST_TIMER_GROUP":
+      return updateActiveSession(state, (session) => {
+        if (!session.timerGroups.some((group) => group.id === action.groupId)) {
+          return session;
+        }
+        let changed = false;
+        const timers = session.timers.map((timer) => {
+          if (timer.type !== "incremental" || timer.groupId !== action.groupId) return timer;
+          const value = timer.value + action.delta;
+          if (value < 0 || !Number.isSafeInteger(value)) return timer;
+          changed = true;
+          return { ...timer, value };
+        });
+        if (!changed) return session;
+        return { ...session, timers };
       });
-      if (!changed) return state;
-      return withSession(state, { ...state.session, timers });
-    }
 
     case "TOGGLE_TIMER_MUTED":
-      return updateTimer(state, action.id, (timer) => ({ ...timer, muted: !timer.muted }));
+      return updateActiveSession(state, (session) =>
+        updateTimer(session, action.id, (timer) => ({ ...timer, muted: !timer.muted })),
+      );
 
-    case "TICK_TIMERS": {
-      let changed = false;
-      const timers = state.session.timers.map((timer): Timer => {
-        if (
-          timer.type !== "incremental" &&
-          timer.status === "running" &&
-          timer.endsAt !== undefined &&
-          timer.endsAt <= action.now
-        ) {
-          changed = true;
-          return { ...timer, remainingMs: 0, status: "finished", endsAt: undefined };
-        }
-        return timer;
+    case "TICK_TIMERS":
+      return updateActiveSession(state, (session) => {
+        let changed = false;
+        const timers = session.timers.map((timer): Timer => {
+          if (
+            timer.type !== "incremental" &&
+            timer.status === "running" &&
+            timer.endsAt !== undefined &&
+            timer.endsAt <= action.now
+          ) {
+            changed = true;
+            return { ...timer, remainingMs: 0, status: "finished", endsAt: undefined };
+          }
+          return timer;
+        });
+        if (!changed) return session;
+        return { ...session, timers };
       });
-      if (!changed) return state;
-      return withSession(state, { ...state.session, timers });
-    }
 
-    case "REMOVE_TIMER": {
-      const removed = state.session.timers.find((timer) => timer.id === action.id);
-      if (!removed) return state;
-      const next = withSession(state, {
-        ...state.session,
-        timers: state.session.timers.filter((timer) => timer.id !== action.id),
+    case "REMOVE_TIMER":
+      return updateActiveSession(state, (session) => {
+        const removed = session.timers.find((timer) => timer.id === action.id);
+        if (!removed) return session;
+        const next = {
+          ...session,
+          timers: session.timers.filter((timer) => timer.id !== action.id),
+        };
+        return pruneTimerGroups(next, [timerGroupId(removed)]);
       });
-      return pruneTimerGroups(next, [timerGroupId(removed)]);
-    }
 
-    case "SET_PANEL_SIZE": {
-      if (!Number.isFinite(action.size)) return state;
-      const size = Math.round(action.size);
-      if (size <= 0 || state.session.panelSizes[action.panel] === size) return state;
-      return withSession(state, {
-        ...state.session,
-        panelSizes: { ...state.session.panelSizes, [action.panel]: size },
+    case "SET_PANEL_SIZE":
+      return updateActiveSession(state, (session) => {
+        if (!Number.isFinite(action.size)) return session;
+        const size = Math.round(action.size);
+        if (size <= 0 || session.panelSizes[action.panel] === size) return session;
+        return {
+          ...session,
+          panelSizes: { ...session.panelSizes, [action.panel]: size },
+        };
       });
-    }
 
     default:
       return state;

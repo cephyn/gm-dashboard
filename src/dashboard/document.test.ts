@@ -1,27 +1,52 @@
 import { describe, expect, it } from "vitest";
 import {
-  activeSession, createCreature, createEmptyDocument, createRandomTable, createTimer,
-  createTracker, createTrackerFromCreature, SCHEMA_VERSION,
+  activeSession, activeWorkspace, createCreature, createEmptyDocument, createEmptySession,
+  createRandomTable, createTimer, createTracker, createTrackerFromCreature, createWorkspace,
+  DEFAULT_WORKSPACE_NAME, SCHEMA_VERSION, UNTITLED_WORKSPACE_NAME,
 } from "./document";
+import type { SessionState } from "./types";
 
 describe("document factories", () => {
-  it("creates an empty version 1 document", () => {
-    expect(createEmptyDocument()).toEqual({
-      schemaVersion: 1,
-      library: { tables: [], creatures: [] },
-      session: {
-        timers: [], timerGroups: [], panelSizes: {},
-        activeTableIds: [], tableResults: {}, trackers: [],
-        openCreatureIds: [], activeCreatureTabId: null,
-        statBlockDrawerExpanded: false,
-      },
-    });
-    expect(SCHEMA_VERSION).toBe(1);
+  it("creates an empty version 2 document with one default workspace", () => {
+    const document = createEmptyDocument();
+    expect(document.schemaVersion).toBe(2);
+    expect(document.library).toEqual({ tables: [], creatures: [] });
+    expect(document.workspaces).toHaveLength(1);
+    const [workspace] = document.workspaces;
+    expect(workspace.name).toBe(DEFAULT_WORKSPACE_NAME);
+    expect(workspace.name).toBe("Default");
+    expect(workspace.id).toBeTruthy();
+    expect(workspace.session).toEqual(createEmptySession());
+    expect(document.activeWorkspaceId).toBe(workspace.id);
+    expect(SCHEMA_VERSION).toBe(2);
   });
 
-  it("exposes the active session", () => {
+  it("creates workspaces with defaults and overrides", () => {
+    const workspace = createWorkspace();
+    expect(workspace.id).toBeTruthy();
+    expect(workspace.name).toBe(UNTITLED_WORKSPACE_NAME);
+    expect(workspace.name).toBe("Untitled workspace");
+    expect(workspace.session).toEqual(createEmptySession());
+
+    const session: SessionState = {
+      ...createEmptySession(),
+      timers: [createTimer({ id: "tm1" })],
+    };
+    const custom = createWorkspace({ id: "ws-2", name: "Combat", session });
+    expect(custom).toEqual({ id: "ws-2", name: "Combat", session });
+  });
+
+  it("resolves the active workspace and throws when it is unknown", () => {
     const document = createEmptyDocument();
-    expect(activeSession(document)).toBe(document.session);
+    const other = createWorkspace({ id: "ws-2", name: "Combat" });
+    document.workspaces.push(other);
+    document.activeWorkspaceId = "ws-2";
+    expect(activeWorkspace(document)).toBe(other);
+    expect(activeSession(document)).toBe(other.session);
+
+    document.activeWorkspaceId = "missing";
+    expect(() => activeWorkspace(document)).toThrow(Error);
+    expect(() => activeSession(document)).toThrow(Error);
   });
 
   it("creates a valid default random table", () => {
