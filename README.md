@@ -8,10 +8,38 @@ GM Dashboard is a desktop tool for tabletop game masters. It runs on Tauri v2, R
 - **Health Tracker**: Track HP and other resource pools for multiple targets.
 - **Random Table**: Create weighted random tables and roll on them.
 - **Creature**: Store creature stat blocks and open them in tabs in the stat block drawer.
+- **CSV Import**: Upload `.csv` files to create or update random tables and named creature libraries. The filename names the table or library.
 - **Sidebar and Search**: Open each feature from the sidebar. Search timers, trackers, tables, and creatures from one query.
 - **Resizable Layout**: Drag panel dividers or use arrow keys to resize the sidebar, timer panel, health panel, and creature drawer. Panel sizes are saved with the app data.
 - **Workspaces**: Keep separate named workspaces and switch them from the sidebar. Each workspace has its own timers, trackers, active tables, and creature tabs. The random table and creature library is shared.
 - **Local Persistence**: The app saves its document as JSON in the app data directory.
+
+## CSV Import
+
+The **Import CSV** button in the Random tables panel imports table entries. The filename without `.csv` becomes the table name. A table CSV can have a header or no header:
+
+```csv
+text,weight
+Goblin,2
+Wolf,1
+```
+
+```csv
+Goblin
+Wolf
+```
+
+`weight` is optional and defaults to `1`.
+
+The **Import CSV** button in the Creature library panel imports creatures. The filename without `.csv` becomes the creature library name. The first row is the header. `name` is required. `system`, `tags`, `maxHp`, and `notes` are optional. Every other column becomes a freeform creature field.
+
+```csv
+name,system,tags,maxHp,notes,AC,Speed
+Goblin,Generic,"goblinoid, forest",9,Sneaky,15,30 ft
+Ogre,Generic,giant,59,Slow,11,40 ft
+```
+
+Select one or more `.csv` files at a time. If a filename matches an existing table or creature library, the app asks whether to Replace or Append.
 
 ## Prerequisites
 
