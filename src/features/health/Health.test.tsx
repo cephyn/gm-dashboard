@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
+  activeSession,
   createCreature,
   createEmptyDocument,
   createTracker,
@@ -12,7 +13,7 @@ import { HealthSidebarPanel } from "./HealthSidebarPanel";
 
 function documentWithTrackers(...trackers: HealthTracker[]): AppDocument {
   const document = createEmptyDocument();
-  document.session.trackers = trackers;
+  activeSession(document).trackers = trackers;
   return document;
 }
 
@@ -49,8 +50,8 @@ describe("Health trackers", () => {
     fireEvent.change(screen.getByLabelText("Max HP"), { target: { value: "12" } });
     fireEvent.click(screen.getByRole("button", { name: "Add tracker" }));
 
-    expect(readDocument().session.trackers).toHaveLength(1);
-    expect(readDocument().session.trackers[0]).toMatchObject({
+    expect(activeSession(readDocument()).trackers).toHaveLength(1);
+    expect(activeSession(readDocument()).trackers[0]).toMatchObject({
       name: "Goblin",
       poolLabel: "HP",
       current: 12,
@@ -76,17 +77,17 @@ describe("Health trackers", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Add tracker" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/name/i);
-    expect(readDocument().session.trackers).toHaveLength(0);
+    expect(activeSession(readDocument()).trackers).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText("Tracker name"), { target: { value: "Bad" } });
     fireEvent.click(screen.getByRole("button", { name: "Add tracker" }));
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(readDocument().session.trackers).toHaveLength(0);
+    expect(activeSession(readDocument()).trackers).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText("Max HP"), { target: { value: "-1" } });
     fireEvent.click(screen.getByRole("button", { name: "Add tracker" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/max/i);
-    expect(readDocument().session.trackers).toHaveLength(0);
+    expect(activeSession(readDocument()).trackers).toHaveLength(0);
   });
 
   it("applies Damage and Heal by the tracker step, allows negatives, and resets to max", async () => {
@@ -109,21 +110,21 @@ describe("Health trackers", () => {
     const scope = within(root as HTMLElement);
 
     fireEvent.click(scope.getByRole("button", { name: "Damage Hero by 3" }));
-    expect(readDocument().session.trackers[0].current).toBe(7);
+    expect(activeSession(readDocument()).trackers[0].current).toBe(7);
     expect(scope.getByText("7 / 10 HP")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Heal Hero by 3" }));
-    expect(readDocument().session.trackers[0].current).toBe(10);
+    expect(activeSession(readDocument()).trackers[0].current).toBe(10);
     expect(scope.getByText("10 / 10 HP")).toBeInTheDocument();
 
     for (let i = 0; i < 4; i += 1) {
       fireEvent.click(scope.getByRole("button", { name: "Damage Hero by 3" }));
     }
-    expect(readDocument().session.trackers[0].current).toBe(-2);
+    expect(activeSession(readDocument()).trackers[0].current).toBe(-2);
     expect(scope.getByText("-2 / 10 HP")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Reset" }));
-    expect(readDocument().session.trackers[0].current).toBe(10);
+    expect(activeSession(readDocument()).trackers[0].current).toBe(10);
     expect(scope.getByText("10 / 10 HP")).toBeInTheDocument();
   });
 
@@ -146,11 +147,11 @@ describe("Health trackers", () => {
     expect(input).toHaveValue("5");
 
     fireEvent.change(input, { target: { value: "-7" } });
-    expect(readDocument().session.trackers[0].current).toBe(-7);
+    expect(activeSession(readDocument()).trackers[0].current).toBe(-7);
     expect(within(root).getByText("-7 / 10 HP")).toBeInTheDocument();
 
     fireEvent.change(input, { target: { value: "abc" } });
-    expect(readDocument().session.trackers[0].current).toBe(-7);
+    expect(activeSession(readDocument()).trackers[0].current).toBe(-7);
     fireEvent.blur(input);
     expect(input).toHaveValue("-7");
   });
@@ -237,19 +238,19 @@ describe("Health trackers", () => {
     fireEvent.change(scope.getByLabelText("Name"), { target: { value: "   " } });
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
     expect(scope.getByRole("alert")).toHaveTextContent(/name/i);
-    expect(readDocument().session.trackers[0].name).toBe("Old Name");
+    expect(activeSession(readDocument()).trackers[0].name).toBe("Old Name");
 
     fireEvent.change(scope.getByLabelText("Name"), { target: { value: "New Name" } });
     fireEvent.change(scope.getByLabelText("Max"), { target: { value: "-1" } });
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
     expect(scope.getByRole("alert")).toHaveTextContent(/max/i);
-    expect(readDocument().session.trackers[0].max).toBe(10);
+    expect(activeSession(readDocument()).trackers[0].max).toBe(10);
 
     fireEvent.change(scope.getByLabelText("Max"), { target: { value: "20" } });
     fireEvent.change(scope.getByLabelText("Step"), { target: { value: "0" } });
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
     expect(scope.getByRole("alert")).toHaveTextContent(/step/i);
-    expect(readDocument().session.trackers[0].step).toBe(1);
+    expect(activeSession(readDocument()).trackers[0].step).toBe(1);
 
     fireEvent.change(scope.getByLabelText("Step"), { target: { value: "2" } });
     fireEvent.change(scope.getByLabelText("Current"), {
@@ -257,7 +258,7 @@ describe("Health trackers", () => {
     });
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
     expect(scope.getByRole("alert")).toHaveTextContent(/current/i);
-    expect(readDocument().session.trackers[0].current).toBe(5);
+    expect(activeSession(readDocument()).trackers[0].current).toBe(5);
 
     fireEvent.change(scope.getByLabelText("Pool label"), {
       target: { value: "Stamina" },
@@ -269,7 +270,7 @@ describe("Health trackers", () => {
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(readDocument().session.trackers[0]).toMatchObject({
+    expect(activeSession(readDocument()).trackers[0]).toMatchObject({
       id: "edit-1",
       name: "New Name",
       poolLabel: "Stamina",
@@ -290,7 +291,7 @@ describe("Health trackers", () => {
     });
     fireEvent.click(scope.getByRole("button", { name: "Close dialog" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(readDocument().session.trackers[0].name).toBe("New Name");
+    expect(activeSession(readDocument()).trackers[0].name).toBe("New Name");
   });
 
   it("opens the stat block only when the linked creature exists", async () => {
@@ -320,8 +321,8 @@ describe("Health trackers", () => {
       within(linkedRoot).getByRole("button", { name: "Open stat block" }),
     );
     const documentAfter = readDocument();
-    expect(documentAfter.session.openCreatureIds).toEqual(["dragon-1"]);
-    expect(documentAfter.session.activeCreatureTabId).toBe("dragon-1");
+    expect(activeSession(documentAfter).openCreatureIds).toEqual(["dragon-1"]);
+    expect(activeSession(documentAfter).activeCreatureTabId).toBe("dragon-1");
 
     const orphanRoot = document.getElementById("item-link-2") as HTMLElement;
     expect(
@@ -349,7 +350,7 @@ describe("Health trackers", () => {
     const root = document.getElementById("item-dup-1") as HTMLElement;
     fireEvent.click(within(root).getByRole("button", { name: "Remove" }));
 
-    const remaining = readDocument().session.trackers;
+    const remaining = activeSession(readDocument()).trackers;
     expect(remaining).toHaveLength(1);
     expect(remaining[0].id).toBe("dup-2");
     expect(document.getElementById("item-dup-1")).toBeNull();
@@ -361,7 +362,7 @@ describe("Health trackers", () => {
     fireEvent.change(screen.getByLabelText("Max HP"), { target: { value: "5" } });
     fireEvent.click(screen.getByRole("button", { name: "Add tracker" }));
 
-    const all = readDocument().session.trackers;
+    const all = activeSession(readDocument()).trackers;
     expect(all).toHaveLength(2);
     expect(all.filter((tracker) => tracker.name === "Goblin")).toHaveLength(2);
   });
@@ -393,8 +394,8 @@ describe("Health trackers", () => {
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(readDocument().session.trackers).toHaveLength(1);
-    expect(readDocument().session.trackers[0]).toMatchObject({
+    expect(activeSession(readDocument()).trackers).toHaveLength(1);
+    expect(activeSession(readDocument()).trackers[0]).toMatchObject({
       name: "Mage",
       poolLabel: "Mana",
       current: 8,

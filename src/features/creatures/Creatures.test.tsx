@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import {
+  activeSession,
   createCreature,
   createEmptyDocument,
   createTracker,
@@ -247,7 +248,7 @@ describe("Creatures", () => {
     fireEvent.click(trackScope.getByRole("button", { name: "Track HP" }));
     fireEvent.click(trackScope.getByRole("button", { name: "Track HP" }));
 
-    let trackers = readDocument().session.trackers;
+    let trackers = activeSession(readDocument()).trackers;
     expect(trackers).toHaveLength(2);
     expect(trackers[0].id).not.toBe(trackers[1].id);
     for (const tracker of trackers) {
@@ -261,7 +262,7 @@ describe("Creatures", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open Ghost stat block" }));
     fireEvent.click(trackScope.getByRole("button", { name: "Track HP" }));
-    trackers = readDocument().session.trackers;
+    trackers = activeSession(readDocument()).trackers;
     expect(trackers).toHaveLength(3);
     expect(trackers[2]).toMatchObject({
       name: "Ghost",
@@ -275,7 +276,7 @@ describe("Creatures", () => {
     const goblin = createCreature({ id: "goblin-1", name: "Goblin" });
     const document = createEmptyDocument();
     document.library.creatures = [goblin];
-    document.session.trackers = [
+    activeSession(document).trackers = [
       createTracker({
         id: "tracker-1",
         name: "Goblin HP",
@@ -285,9 +286,9 @@ describe("Creatures", () => {
       }),
       createTracker({ id: "tracker-2", name: "Other HP", current: 3, max: 5 }),
     ];
-    document.session.openCreatureIds = ["goblin-1"];
-    document.session.activeCreatureTabId = "goblin-1";
-    document.session.statBlockDrawerExpanded = true;
+    activeSession(document).openCreatureIds = ["goblin-1"];
+    activeSession(document).activeCreatureTabId = "goblin-1";
+    activeSession(document).statBlockDrawerExpanded = true;
     const { readDocument } = renderCreatures(document);
     await waitForLoad();
 
@@ -307,25 +308,25 @@ describe("Creatures", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     const after = readDocument();
     expect(after.library.creatures).toHaveLength(0);
-    expect(after.session.openCreatureIds).toEqual([]);
-    expect(after.session.activeCreatureTabId).toBeNull();
-    expect(after.session.statBlockDrawerExpanded).toBe(false);
+    expect(activeSession(after).openCreatureIds).toEqual([]);
+    expect(activeSession(after).activeCreatureTabId).toBeNull();
+    expect(activeSession(after).statBlockDrawerExpanded).toBe(false);
     expect(
       screen.queryByRole("region", { name: "Creature stat blocks" }),
     ).not.toBeInTheDocument();
-    expect(after.session.trackers).toHaveLength(2);
-    expect(after.session.trackers[0]).toMatchObject({
+    expect(activeSession(after).trackers).toHaveLength(2);
+    expect(activeSession(after).trackers[0]).toMatchObject({
       id: "tracker-1",
       current: 5,
       max: 9,
     });
-    expect(after.session.trackers[0].creatureId).toBeUndefined();
-    expect(after.session.trackers[1]).toMatchObject({
+    expect(activeSession(after).trackers[0].creatureId).toBeUndefined();
+    expect(activeSession(after).trackers[1]).toMatchObject({
       id: "tracker-2",
       current: 3,
       max: 5,
     });
-    expect(after.session.trackers[1].creatureId).toBeUndefined();
+    expect(activeSession(after).trackers[1].creatureId).toBeUndefined();
   });
 
   it("edits a creature from the stat block", async () => {
@@ -373,9 +374,9 @@ describe("Creatures", () => {
 
   it("omits unresolved open creature ids and returns null when none resolve", async () => {
     const document = createEmptyDocument();
-    document.session.openCreatureIds = ["missing-1"];
-    document.session.activeCreatureTabId = "missing-1";
-    document.session.statBlockDrawerExpanded = true;
+    activeSession(document).openCreatureIds = ["missing-1"];
+    activeSession(document).activeCreatureTabId = "missing-1";
+    activeSession(document).statBlockDrawerExpanded = true;
     renderWithDashboard(<CreatureDrawer />, document);
     await waitForLoad();
     expect(
@@ -384,9 +385,9 @@ describe("Creatures", () => {
 
     const goblin = sampleGoblin();
     const mixed = documentWithCreatures(goblin);
-    mixed.session.openCreatureIds = ["missing-1", "goblin-1"];
-    mixed.session.activeCreatureTabId = "goblin-1";
-    mixed.session.statBlockDrawerExpanded = true;
+    activeSession(mixed).openCreatureIds = ["missing-1", "goblin-1"];
+    activeSession(mixed).activeCreatureTabId = "goblin-1";
+    activeSession(mixed).statBlockDrawerExpanded = true;
     renderWithDashboard(<CreatureDrawer />, mixed);
     await waitForLoad();
     const drawer = screen.getByRole("region", { name: "Creature stat blocks" });

@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  activeSession,
   createEmptyDocument,
   createIncrementalTimer,
   createTimer,
@@ -13,12 +14,12 @@ import { TimerStrip } from "./TimerStrip";
 
 function documentWithTimers(...timers: Timer[]): AppDocument {
   const document = createEmptyDocument();
-  document.session.timers = timers;
+  activeSession(document).timers = timers;
   return document;
 }
 
 function incrementalValues(document: AppDocument): Array<number | undefined> {
-  return document.session.timers.map((timer) =>
+  return activeSession(document).timers.map((timer) =>
     timer.type === "incremental" ? timer.value : undefined,
   );
 }
@@ -123,11 +124,11 @@ describe("Timers", () => {
     fireEvent.change(screen.getByLabelText("New group name"), { target: { value: "Initiative" } });
     fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
 
-    const groupId = readDocument().session.timerGroups[0].id;
-    expect(readDocument().session.timerGroups).toEqual([
+    const groupId = activeSession(readDocument()).timerGroups[0].id;
+    expect(activeSession(readDocument()).timerGroups).toEqual([
       { id: groupId, name: "Initiative" },
     ]);
-    expect(readDocument().session.timers[0]).toMatchObject({ groupId });
+    expect(activeSession(readDocument()).timers[0]).toMatchObject({ groupId });
 
     fireEvent.change(screen.getByLabelText("Timer name"), { target: { value: "Goblin" } });
     fireEvent.change(screen.getByLabelText("Timer type"), { target: { value: "incremental" } });
@@ -150,7 +151,7 @@ describe("Timers", () => {
     expect(within(group).getByText("2")).toBeInTheDocument();
     expect(within(group).getByText("0")).toBeInTheDocument();
 
-    const kobold = readDocument().session.timers[0];
+    const kobold = activeSession(readDocument()).timers[0];
     const koboldCard = document.getElementById(`item-${kobold.id}`) as HTMLElement;
     fireEvent.click(within(koboldCard).getByRole("button", { name: "Increase" }));
     expect(incrementalValues(readDocument())).toEqual([3, 0]);
@@ -165,7 +166,7 @@ describe("Timers", () => {
 
   it("validates a new group name and reuses an existing group name", async () => {
     const doc = createEmptyDocument();
-    doc.session.timerGroups = [{ id: "g1", name: "Initiative" }];
+    activeSession(doc).timerGroups = [{ id: "g1", name: "Initiative" }];
     const { readDocument } = renderWithDashboard(
       <TimerSidebarPanel onClose={() => {}} />,
       doc,
@@ -178,20 +179,20 @@ describe("Timers", () => {
     fireEvent.change(screen.getByLabelText("New group name"), { target: { value: "   " } });
     fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/group name/i);
-    expect(readDocument().session.timers).toHaveLength(0);
+    expect(activeSession(readDocument()).timers).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText("New group name"), {
       target: { value: " initiative " },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
-    expect(readDocument().session.timerGroups).toEqual([{ id: "g1", name: "Initiative" }]);
-    expect(readDocument().session.timers[0]).toMatchObject({ groupId: "g1" });
+    expect(activeSession(readDocument()).timerGroups).toEqual([{ id: "g1", name: "Initiative" }]);
+    expect(activeSession(readDocument()).timers[0]).toMatchObject({ groupId: "g1" });
   });
 
   it("moves an incremental timer to a new group and prunes an empty group", async () => {
     const doc = createEmptyDocument();
-    doc.session.timerGroups = [{ id: "g1", name: "Initiative" }];
-    doc.session.timers = [{ ...createIncrementalTimer("Kobold", 1, "g1"), id: "kobald" }];
+    activeSession(doc).timerGroups = [{ id: "g1", name: "Initiative" }];
+    activeSession(doc).timers = [{ ...createIncrementalTimer("Kobold", 1, "g1"), id: "kobald" }];
     const { readDocument } = renderWithDashboard(<TimerStrip />, doc);
     await waitForLoad();
 
@@ -205,9 +206,9 @@ describe("Timers", () => {
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
-    const newGroupId = readDocument().session.timerGroups[0].id;
-    expect(readDocument().session.timerGroups).toEqual([{ id: newGroupId, name: "Turns" }]);
-    expect(readDocument().session.timers[0]).toMatchObject({
+    const newGroupId = activeSession(readDocument()).timerGroups[0].id;
+    expect(activeSession(readDocument()).timerGroups).toEqual([{ id: newGroupId, name: "Turns" }]);
+    expect(activeSession(readDocument()).timers[0]).toMatchObject({
       id: "kobald",
       groupId: newGroupId,
       value: 1,
@@ -215,8 +216,8 @@ describe("Timers", () => {
     expect(screen.queryByRole("region", { name: "Initiative" })).not.toBeInTheDocument();
     const group = screen.getByRole("region", { name: "Turns" });
     fireEvent.click(within(group).getByRole("button", { name: "Remove" }));
-    expect(readDocument().session.timers).toHaveLength(0);
-    expect(readDocument().session.timerGroups).toEqual([]);
+    expect(activeSession(readDocument()).timers).toHaveLength(0);
+    expect(activeSession(readDocument()).timerGroups).toEqual([]);
   });
 
   it("creates and adjusts an incremental timer without going below zero", async () => {
@@ -245,7 +246,7 @@ describe("Timers", () => {
     expect(within(timer).getByText("1")).toBeInTheDocument();
     fireEvent.click(within(timer).getByRole("button", { name: "Reset" }));
     expect(within(timer).getByText("2")).toBeInTheDocument();
-    expect(readDocument().session.timers[0]).toMatchObject({
+    expect(activeSession(readDocument()).timers[0]).toMatchObject({
       type: "incremental", initialValue: 2, value: 2,
     });
   });
@@ -262,9 +263,9 @@ describe("Timers", () => {
     fireEvent.change(screen.getByLabelText("New group name"), { target: { value: "Rounds" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    const groupId = readDocument().session.timerGroups[0].id;
-    expect(readDocument().session.timerGroups).toEqual([{ id: groupId, name: "Rounds" }]);
-    expect(readDocument().session.timers[0]).toMatchObject({ groupId });
+    const groupId = activeSession(readDocument()).timerGroups[0].id;
+    expect(activeSession(readDocument()).timerGroups).toEqual([{ id: groupId, name: "Rounds" }]);
+    expect(activeSession(readDocument()).timers[0]).toMatchObject({ groupId });
     const timer = screen.getByRole("article");
     fireEvent.click(within(timer).getByRole("button", { name: "Increase" }));
     fireEvent.click(within(timer).getByRole("button", { name: "Edit" }));
@@ -290,7 +291,7 @@ describe("Timers", () => {
       fireEvent.change(screen.getByLabelText("Starting value"), { target: { value } });
       fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
       expect(screen.getByRole("alert")).toHaveTextContent(/non-negative whole number/i);
-      expect(readDocument().session.timers).toHaveLength(0);
+      expect(activeSession(readDocument()).timers).toHaveLength(0);
     },
   );
 
@@ -314,8 +315,8 @@ describe("Timers", () => {
     fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "30" } });
     fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
 
-    expect(readDocument().session.timers).toHaveLength(1);
-    expect(readDocument().session.timers[0]).toMatchObject({
+    expect(activeSession(readDocument()).timers).toHaveLength(1);
+    expect(activeSession(readDocument()).timers[0]).toMatchObject({
       name: "Round Timer",
       durationMs: 90_000,
       remainingMs: 90_000,
@@ -334,8 +335,8 @@ describe("Timers", () => {
     fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "45" } });
     fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
 
-    expect(readDocument().session.timers).toHaveLength(2);
-    expect(readDocument().session.timers[1]).toMatchObject({
+    expect(activeSession(readDocument()).timers).toHaveLength(2);
+    expect(activeSession(readDocument()).timers[1]).toMatchObject({
       name: "Second Timer",
       durationMs: 45_000,
     });
@@ -353,14 +354,14 @@ describe("Timers", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/name/i);
-    expect(readDocument().session.timers).toHaveLength(0);
+    expect(activeSession(readDocument()).timers).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText("Timer name"), { target: { value: "Bad" } });
     fireEvent.change(screen.getByLabelText("Minutes"), { target: { value: "0" } });
     fireEvent.change(screen.getByLabelText("Seconds"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Add timer" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/duration/i);
-    expect(readDocument().session.timers).toHaveLength(0);
+    expect(activeSession(readDocument()).timers).toHaveLength(0);
   });
 
   it("starts, pauses, adjusts, resets, and removes a timer from the strip", async () => {
@@ -392,7 +393,7 @@ describe("Timers", () => {
     expect(scope.getByText("00:30")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Start" }));
-    expect(readDocument().session.timers[0].status).toBe("running");
+    expect(activeSession(readDocument()).timers[0].status).toBe("running");
     expect(scope.getByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(scope.getByRole("button", { name: "-10s" })).toBeDisabled();
     expect(scope.getByRole("button", { name: "+10s" })).toBeDisabled();
@@ -403,7 +404,7 @@ describe("Timers", () => {
     expect(scope.getByText("00:25")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Pause" }));
-    expect(readDocument().session.timers[0]).toMatchObject({
+    expect(activeSession(readDocument()).timers[0]).toMatchObject({
       status: "paused",
       remainingMs: 25_000,
     });
@@ -414,14 +415,14 @@ describe("Timers", () => {
     expect(scope.getByText("00:15")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Reset" }));
-    expect(readDocument().session.timers[0]).toMatchObject({
+    expect(activeSession(readDocument()).timers[0]).toMatchObject({
       status: "idle",
       remainingMs: 30_000,
     });
     expect(scope.getByText("00:30")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Remove" }));
-    expect(readDocument().session.timers).toHaveLength(0);
+    expect(activeSession(readDocument()).timers).toHaveLength(0);
     expect(document.getElementById("item-timer-1")).toBeNull();
     expect(screen.getByText(/no timers/i)).toBeInTheDocument();
   });
@@ -435,20 +436,20 @@ describe("Timers", () => {
     const scope = within(dialog);
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
     expect(scope.getByRole("alert")).toHaveTextContent(/name/i);
-    expect(readDocument().session.timers).toHaveLength(0);
+    expect(activeSession(readDocument()).timers).toHaveLength(0);
 
     fireEvent.change(scope.getByLabelText("Timer name"), { target: { value: "Zero" } });
     fireEvent.change(scope.getByLabelText("Minutes"), { target: { value: "0" } });
     fireEvent.change(scope.getByLabelText("Seconds"), { target: { value: "0" } });
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
     expect(scope.getByRole("alert")).toHaveTextContent(/duration/i);
-    expect(readDocument().session.timers).toHaveLength(0);
+    expect(activeSession(readDocument()).timers).toHaveLength(0);
 
     fireEvent.change(scope.getByLabelText("Seconds"), { target: { value: "45" } });
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(readDocument().session.timers).toHaveLength(1);
-    expect(readDocument().session.timers[0]).toMatchObject({
+    expect(activeSession(readDocument()).timers).toHaveLength(1);
+    expect(activeSession(readDocument()).timers[0]).toMatchObject({
       name: "Zero",
       durationMs: 45_000,
       remainingMs: 45_000,
@@ -484,7 +485,7 @@ describe("Timers", () => {
     fireEvent.change(scope.getByLabelText("Seconds"), { target: { value: "0" } });
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
     expect(scope.getByRole("alert")).toHaveTextContent(/duration/i);
-    expect(readDocument().session.timers[0].durationMs).toBe(30_000);
+    expect(activeSession(readDocument()).timers[0].durationMs).toBe(30_000);
 
     fireEvent.change(scope.getByLabelText("Timer name"), {
       target: { value: "Running Updated" },
@@ -494,7 +495,7 @@ describe("Timers", () => {
     fireEvent.click(scope.getByRole("button", { name: "Save" }));
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    const updated = readDocument().session.timers[0];
+    const updated = activeSession(readDocument()).timers[0];
     expect(updated).toMatchObject({
       name: "Running Updated",
       durationMs: 45_000,
@@ -530,14 +531,14 @@ describe("Timers", () => {
       vi.advanceTimersByTime(1_000);
     });
 
-    expect(readDocument().session.timers[0].status).toBe("finished");
+    expect(activeSession(readDocument()).timers[0].status).toBe("finished");
     expect(scope.getByText("Done")).toBeInTheDocument();
     expect(scope.getByText("00:00")).toBeInTheDocument();
     expect(scope.getByRole("button", { name: "-10s" })).toBeDisabled();
     expect(scope.getByRole("button", { name: "+10s" })).toBeDisabled();
 
     fireEvent.click(scope.getByRole("button", { name: "Remove" }));
-    expect(readDocument().session.timers).toHaveLength(0);
+    expect(activeSession(readDocument()).timers).toHaveLength(0);
     expect(screen.queryByText("Finishing")).not.toBeInTheDocument();
   });
 
@@ -557,12 +558,12 @@ describe("Timers", () => {
     const root = document.getElementById("item-mute-1") as HTMLElement;
     const scope = within(root);
     fireEvent.click(scope.getByRole("button", { name: "Mute" }));
-    expect(readDocument().session.timers[0].muted).toBe(true);
+    expect(activeSession(readDocument()).timers[0].muted).toBe(true);
     expect(scope.getByRole("button", { name: "Unmute" })).toBeInTheDocument();
     expect(scope.getByText("Muted")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Unmute" }));
-    expect(readDocument().session.timers[0].muted).toBe(false);
+    expect(activeSession(readDocument()).timers[0].muted).toBe(false);
     expect(scope.getByRole("button", { name: "Mute" })).toBeInTheDocument();
   });
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useDashboard } from "../../dashboard/DashboardContext";
+import { activeSession } from "../../dashboard/document";
 import type { RandomTable } from "../../dashboard/types";
 import { TableEditor } from "./TableEditor";
 
@@ -11,7 +12,7 @@ export type TableSidebarPanelProps = {
 export function TableSidebarPanel({ onClose }: TableSidebarPanelProps) {
   const { document, dispatch } = useDashboard();
   const tables = document.library.tables;
-  const activeTableIds = document.session.activeTableIds;
+  const activeTableIds = activeSession(document).activeTableIds;
   const [editor, setEditor] = useState<{ table?: RandomTable } | null>(null);
   const [pendingDelete, setPendingDelete] = useState<RandomTable | null>(null);
 

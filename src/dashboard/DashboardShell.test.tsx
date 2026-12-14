@@ -4,6 +4,7 @@ import { renderWithDashboard } from "../test/renderWithDashboard";
 import { DashboardProvider } from "./DashboardContext";
 import { DashboardShell } from "./DashboardShell";
 import {
+  activeSession,
   createCreature,
   createEmptyDocument,
   createRandomTable,
@@ -45,10 +46,10 @@ function sampleDocument(): AppDocument {
   document.library.creatures = [
     createCreature({ id: "goblin-1", name: "Goblin", system: "Generic", maxHp: 9 }),
   ];
-  document.session.timers = [
+  activeSession(document).timers = [
     createTimer({ id: "timer-1", name: "Round Timer", durationMs: 60_000 }),
   ];
-  document.session.trackers = [
+  activeSession(document).trackers = [
     createTracker({ id: "tracker-1", name: "Party Pool", current: 10, max: 10 }),
   ];
   return document;
@@ -150,7 +151,7 @@ describe("DashboardShell", () => {
 
   it("reveals the existing tile when a search result for an active table is clicked", async () => {
     const initial = sampleDocument();
-    initial.session.activeTableIds = ["table-1"];
+    activeSession(initial).activeTableIds = ["table-1"];
     const { readDocument } = renderWithDashboard(<DashboardShell />, initial);
     const input = await screen.findByLabelText(SEARCH_LABEL);
     const scrollMock = vi.mocked(Element.prototype.scrollIntoView);
@@ -182,8 +183,8 @@ describe("DashboardShell", () => {
     const document = createEmptyDocument();
     document.library.tables = [createRandomTable({ id: "t1", name: "Goblin Loot" })];
     document.library.creatures = [createCreature({ id: "c1", name: "Goblin" })];
-    document.session.timers = [createTimer({ id: "ti1", name: "Goblin Timer" })];
-    document.session.trackers = [createTracker({ id: "tr1", name: "Goblin HP" })];
+    activeSession(document).timers = [createTimer({ id: "ti1", name: "Goblin Timer" })];
+    activeSession(document).trackers = [createTracker({ id: "tr1", name: "Goblin HP" })];
     renderWithDashboard(<DashboardShell />, document);
     const input = await screen.findByLabelText(SEARCH_LABEL);
 
@@ -253,13 +254,13 @@ describe("DashboardShell", () => {
 
     const top = zoneElement("top");
     expect(within(top).getByRole("heading", { name: "Round" })).toBeInTheDocument();
-    expect(readDocument().session.timers).toHaveLength(1);
+    expect(activeSession(readDocument()).timers).toHaveLength(1);
 
     fireEvent.click(within(top).getByRole("button", { name: "Remove" }));
     expect(
       within(top).queryByRole("heading", { name: "Round" }),
     ).not.toBeInTheDocument();
-    expect(readDocument().session.timers).toHaveLength(0);
+    expect(activeSession(readDocument()).timers).toHaveLength(0);
   });
 
   it("adds a tracker from the sidebar form and removes it from the right panel", async () => {
@@ -281,13 +282,13 @@ describe("DashboardShell", () => {
 
     const right = zoneElement("right");
     expect(within(right).getByRole("heading", { name: "Party" })).toBeInTheDocument();
-    expect(readDocument().session.trackers).toHaveLength(1);
+    expect(activeSession(readDocument()).trackers).toHaveLength(1);
 
     fireEvent.click(within(right).getByRole("button", { name: "Remove" }));
     expect(
       within(right).queryByRole("heading", { name: "Party" }),
     ).not.toBeInTheDocument();
-    expect(readDocument().session.trackers).toHaveLength(0);
+    expect(activeSession(readDocument()).trackers).toHaveLength(0);
   });
 
   it("adds and removes a table tile while keeping the library entry", async () => {
@@ -344,10 +345,10 @@ describe("DashboardShell", () => {
 
   it("hydrates all zones from a stored document and saves changes", async () => {
     const saved = sampleDocument();
-    saved.session.activeTableIds = ["table-1"];
-    saved.session.openCreatureIds = ["goblin-1"];
-    saved.session.activeCreatureTabId = "goblin-1";
-    saved.session.statBlockDrawerExpanded = true;
+    activeSession(saved).activeTableIds = ["table-1"];
+    activeSession(saved).openCreatureIds = ["goblin-1"];
+    activeSession(saved).activeCreatureTabId = "goblin-1";
+    activeSession(saved).statBlockDrawerExpanded = true;
     const { storage } = renderWithDashboard(<DashboardShell />, saved);
     await screen.findByLabelText(SEARCH_LABEL);
 
@@ -374,16 +375,16 @@ describe("DashboardShell", () => {
       { timeout: 2000 },
     );
     expect(
-      storage.saves[storage.saves.length - 1].session.trackers[0].current,
+      activeSession(storage.saves[storage.saves.length - 1]).trackers[0].current,
     ).toBe(9);
   });
 
   it("resizes sidebar, top, right, and drawer panels and persists their sizes", async () => {
     const initial = sampleDocument();
-    initial.session.openCreatureIds = ["goblin-1"];
-    initial.session.activeCreatureTabId = "goblin-1";
-    initial.session.statBlockDrawerExpanded = true;
-    initial.session.panelSizes = {
+    activeSession(initial).openCreatureIds = ["goblin-1"];
+    activeSession(initial).activeCreatureTabId = "goblin-1";
+    activeSession(initial).statBlockDrawerExpanded = true;
+    activeSession(initial).panelSizes = {
       sidebarWidth: 240,
       topHeight: 120,
       rightWidth: 300,
@@ -408,28 +409,28 @@ describe("DashboardShell", () => {
     fireEvent.pointerDown(sidebarHandle, { clientX: 240, pointerId: 1, button: 0 });
     fireEvent.pointerMove(sidebarHandle, { clientX: 300, pointerId: 1 });
     fireEvent.pointerUp(sidebarHandle, { clientX: 300, pointerId: 1 });
-    expect(readDocument().session.panelSizes.sidebarWidth).toBe(300);
+    expect(activeSession(readDocument()).panelSizes.sidebarWidth).toBe(300);
     expect(shell.style.getPropertyValue("--sidebar-width")).toBe("300px");
 
     fireEvent.keyDown(rightHandle, { key: "ArrowLeft" });
-    expect(readDocument().session.panelSizes.rightWidth).toBe(316);
+    expect(activeSession(readDocument()).panelSizes.rightWidth).toBe(316);
 
     fireEvent.pointerDown(topHandle, { clientY: 120, pointerId: 2, button: 0 });
     fireEvent.pointerMove(topHandle, { clientY: 150, pointerId: 2 });
     fireEvent.pointerUp(topHandle, { clientY: 150, pointerId: 2 });
-    expect(readDocument().session.panelSizes.topHeight).toBe(150);
+    expect(activeSession(readDocument()).panelSizes.topHeight).toBe(150);
     expect(zoneElement("top").style.height).toBe("150px");
 
     fireEvent.pointerDown(drawerHandle, { clientY: 600, pointerId: 3, button: 0 });
     fireEvent.pointerMove(drawerHandle, { clientY: 560, pointerId: 3 });
     fireEvent.pointerUp(drawerHandle, { clientY: 560, pointerId: 3 });
-    expect(readDocument().session.panelSizes.drawerHeight).toBe(180);
+    expect(activeSession(readDocument()).panelSizes.drawerHeight).toBe(180);
     expect(zoneElement("drawer").style.height).toBe("180px");
   });
 
   it("clamps panel sizes and hides the drawer resizer when the drawer is collapsed", async () => {
     const initial = createEmptyDocument();
-    initial.session.panelSizes = { sidebarWidth: 240, topHeight: 120 };
+    activeSession(initial).panelSizes = { sidebarWidth: 240, topHeight: 120 };
     const { readDocument } = renderWithDashboard(<DashboardShell />, initial);
     await screen.findByLabelText(SEARCH_LABEL);
 
@@ -441,15 +442,15 @@ describe("DashboardShell", () => {
     fireEvent.pointerDown(sidebarHandle, { clientX: 240, pointerId: 1, button: 0 });
     fireEvent.pointerMove(sidebarHandle, { clientX: -500, pointerId: 1 });
     fireEvent.pointerUp(sidebarHandle, { clientX: -500, pointerId: 1 });
-    expect(readDocument().session.panelSizes.sidebarWidth).toBe(160);
+    expect(activeSession(readDocument()).panelSizes.sidebarWidth).toBe(160);
 
     const topHandle = screen.getByRole("separator", { name: "Resize top panel" });
     fireEvent.keyDown(topHandle, { key: "ArrowUp" });
-    expect(readDocument().session.panelSizes.topHeight).toBe(104);
+    expect(activeSession(readDocument()).panelSizes.topHeight).toBe(104);
     for (let index = 0; index < 10; index += 1) {
       fireEvent.keyDown(topHandle, { key: "ArrowUp" });
     }
-    expect(readDocument().session.panelSizes.topHeight).toBe(80);
+    expect(activeSession(readDocument()).panelSizes.topHeight).toBe(80);
   });
 
   it("orders the sidebar, top, main, right, and drawer zones", async () => {

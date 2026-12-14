@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { Modal } from "../../components/Modal";
-import { createIncrementalTimer, createTimer } from "../../dashboard/document";
+import { activeSession, createIncrementalTimer, createTimer } from "../../dashboard/document";
 import { useDashboard } from "../../dashboard/DashboardContext";
 import { durationFromParts, parseInitialValue } from "../../dashboard/timerMath";
 import type { Timer } from "../../dashboard/types";
@@ -36,7 +36,7 @@ function splitDuration(durationMs: number): { minutes: string; seconds: string }
 
 export function TimerEditor({ timer, onClose }: TimerEditorProps) {
   const { document, dispatch } = useDashboard();
-  const groups = document.session.timerGroups;
+  const groups = activeSession(document).timerGroups;
   const id = useId();
   const [name, setName] = useState(timer?.name ?? "");
   const [type, setType] = useState<"clock" | "incremental">(

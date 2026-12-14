@@ -1,3 +1,4 @@
+import { activeSession } from "../../dashboard/document";
 import type { SearchQuery, SearchResult } from "../../dashboard/search";
 import { matchesAllTokens, matchesName } from "../../dashboard/search";
 import { formatDuration, timerRemainingMs } from "../../dashboard/timerMath";
@@ -8,7 +9,7 @@ export function searchTimers(document: AppDocument, query: SearchQuery): SearchR
     return [];
   }
   const now = Date.now();
-  return document.session.timers
+  return activeSession(document).timers
     .filter((timer) => timer.status !== "finished")
     .filter((timer) => matchesAllTokens(query.tokens, [timer.name]))
     .map((timer) => ({

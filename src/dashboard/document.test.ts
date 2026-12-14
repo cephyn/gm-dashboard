@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  createCreature, createEmptyDocument, createRandomTable, createTimer,
+  activeSession, createCreature, createEmptyDocument, createRandomTable, createTimer,
   createTracker, createTrackerFromCreature, SCHEMA_VERSION,
 } from "./document";
 
@@ -17,6 +17,11 @@ describe("document factories", () => {
       },
     });
     expect(SCHEMA_VERSION).toBe(1);
+  });
+
+  it("exposes the active session", () => {
+    const document = createEmptyDocument();
+    expect(activeSession(document)).toBe(document.session);
   });
 
   it("creates a valid default random table", () => {

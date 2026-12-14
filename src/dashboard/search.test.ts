@@ -4,6 +4,7 @@ import { searchCreatures } from "../features/creatures/search";
 import { searchTables } from "../features/tables/search";
 import { searchTimers } from "../features/timers/search";
 import {
+  activeSession,
   createCreature,
   createEmptyDocument,
   createIncrementalTimer,
@@ -53,7 +54,7 @@ function makeDocument(): AppDocument {
     }),
     createCreature({ id: "c2", name: "Wolf" }),
   ];
-  doc.session.timers = [
+  activeSession(doc).timers = [
     createTimer({
       id: "tm1",
       name: "Long Rest",
@@ -64,7 +65,7 @@ function makeDocument(): AppDocument {
     }),
     createTimer({ id: "tm2", name: "Goblin Ambush", status: "idle" }),
   ];
-  doc.session.trackers = [
+  activeSession(doc).trackers = [
     createTracker({
       id: "tr1",
       name: "Goblin",
@@ -178,7 +179,7 @@ describe("search providers", () => {
 
   it("excludes finished timers from timer search results", () => {
     const doc = makeDocument();
-    doc.session.timers.push(
+    activeSession(doc).timers.push(
       createTimer({ id: "tm3", name: "Goblin Alarm Finished", status: "finished" }),
       createTimer({ id: "tm4", name: "Goblin Alarm Paused", status: "paused" }),
       createTimer({ id: "tm5", name: "Goblin Alarm Running", status: "running" }),
@@ -189,7 +190,7 @@ describe("search providers", () => {
 
   it("shows an incremental timer's current value in search results", () => {
     const doc = createEmptyDocument();
-    doc.session.timers = [{ ...createIncrementalTimer("Rounds", 3), value: 7 }];
+    activeSession(doc).timers = [{ ...createIncrementalTimer("Rounds", 3), value: 7 }];
     expect(searchTimers(doc, parseSearchQuery("rounds"))[0].subtitle).toBe("7");
   });
 

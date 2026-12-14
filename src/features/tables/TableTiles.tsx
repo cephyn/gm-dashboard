@@ -1,10 +1,11 @@
 import { useDashboard } from "../../dashboard/DashboardContext";
+import { activeSession } from "../../dashboard/document";
 import type { RandomTable } from "../../dashboard/types";
 import { pickWeightedEntry } from "../../dashboard/weightedRoll";
 
 export function TableTiles() {
   const { document, dispatch } = useDashboard();
-  const { activeTableIds, tableResults } = document.session;
+  const { activeTableIds, tableResults } = activeSession(document);
   const activeTables = activeTableIds
     .map((id) => document.library.tables.find((table) => table.id === id))
     .filter((table): table is RandomTable => table !== undefined);

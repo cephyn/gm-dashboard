@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useDashboard } from "./DashboardContext";
+import { activeSession } from "./document";
 import { FEATURE_REGISTRY, type FeatureId } from "./featureRegistry";
 import {
   parseSearchQuery,
@@ -50,7 +51,7 @@ export function Sidebar() {
 
   const handleResultClick = (result: SearchResult) => {
     if (result.kind === "table") {
-      if (document.session.activeTableIds.includes(result.id)) {
+      if (activeSession(document).activeTableIds.includes(result.id)) {
         revealItem(result.id);
       } else {
         dispatch({ type: "ADD_ACTIVE_TABLE", tableId: result.id });

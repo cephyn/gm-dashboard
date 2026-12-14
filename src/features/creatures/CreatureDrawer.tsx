@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useDashboard } from "../../dashboard/DashboardContext";
+import { activeSession } from "../../dashboard/document";
 import type { Creature } from "../../dashboard/types";
 import { CreatureEditor } from "./CreatureEditor";
 import { CreatureStatBlock } from "./CreatureStatBlock";
@@ -8,7 +9,7 @@ export function CreatureDrawer() {
   const { document, dispatch } = useDashboard();
   const [editing, setEditing] = useState<Creature | null>(null);
 
-  const openCreatures = document.session.openCreatureIds
+  const openCreatures = activeSession(document).openCreatureIds
     .map((creatureId) =>
       document.library.creatures.find((creature) => creature.id === creatureId),
     )
@@ -18,9 +19,9 @@ export function CreatureDrawer() {
 
   const activeCreature =
     openCreatures.find(
-      (creature) => creature.id === document.session.activeCreatureTabId,
+      (creature) => creature.id === activeSession(document).activeCreatureTabId,
     ) ?? openCreatures[0];
-  const expanded = document.session.statBlockDrawerExpanded;
+  const expanded = activeSession(document).statBlockDrawerExpanded;
 
   return (
     <section aria-label="Creature stat blocks" className="creature-drawer">

@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithDashboard } from "../test/renderWithDashboard";
-import { createEmptyDocument, createRandomTable, createTimer } from "./document";
+import { activeSession, createEmptyDocument, createRandomTable, createTimer } from "./document";
 import { useDashboard } from "./DashboardContext";
 import { SAVE_DEBOUNCE_MS, type LoadResult } from "./storage";
 
@@ -117,7 +117,7 @@ describe("DashboardProvider", () => {
     vi.setSystemTime(new Date("2026-12-14T12:00:00.000Z"));
     const start = Date.now();
     const saved = createEmptyDocument();
-    saved.session.timers.push(
+    activeSession(saved).timers.push(
       createTimer({
         id: "timer-1",
         name: "Round",
@@ -135,21 +135,21 @@ describe("DashboardProvider", () => {
     act(() => {
       vi.advanceTimersByTime(500);
     });
-    expect(readDocument().session.timers[0].status).toBe("running");
+    expect(activeSession(readDocument()).timers[0].status).toBe("running");
     expect(storage.saves).toHaveLength(0);
     expect(Number(screen.getByTestId("now").textContent)).toBeGreaterThanOrEqual(start + 500);
 
     act(() => {
       vi.advanceTimersByTime(500);
     });
-    expect(readDocument().session.timers[0].status).toBe("finished");
+    expect(activeSession(readDocument()).timers[0].status).toBe("finished");
     expect(storage.saves).toHaveLength(0);
 
     act(() => {
       vi.advanceTimersByTime(SAVE_DEBOUNCE_MS);
     });
     expect(storage.saves).toHaveLength(1);
-    expect(storage.saves[0].session.timers[0].status).toBe("finished");
+    expect(activeSession(storage.saves[0]).timers[0].status).toBe("finished");
   });
 
   it("surfaces save failures through loadError and keeps the app usable", async () => {

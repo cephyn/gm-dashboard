@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
-import { createIncrementalTimer, createTimer } from "../../dashboard/document";
+import { activeSession, createIncrementalTimer, createTimer } from "../../dashboard/document";
 import { useDashboard } from "../../dashboard/DashboardContext";
 import { durationFromParts, parseInitialValue } from "../../dashboard/timerMath";
 import type { TimerGroup } from "../../dashboard/types";
@@ -12,7 +12,7 @@ export type TimerSidebarPanelProps = {
 
 export function TimerSidebarPanel({ onClose }: TimerSidebarPanelProps) {
   const { document, dispatch } = useDashboard();
-  const groups = document.session.timerGroups;
+  const groups = activeSession(document).timerGroups;
   const id = useId();
   const [name, setName] = useState("");
   const [type, setType] = useState<"clock" | "incremental">("clock");

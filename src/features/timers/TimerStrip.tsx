@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useDashboard } from "../../dashboard/DashboardContext";
+import { activeSession } from "../../dashboard/document";
 import {
   ADJUST_STEP_MS,
   formatDuration,
@@ -11,8 +12,8 @@ import { TimerEditor } from "./TimerEditor";
 
 export function TimerStrip() {
   const { document, dispatch, now } = useDashboard();
-  const timers = document.session.timers;
-  const timerGroups = document.session.timerGroups;
+  const timers = activeSession(document).timers;
+  const timerGroups = activeSession(document).timerGroups;
   const [editor, setEditor] = useState<{ timer?: Timer } | null>(null);
   const previousStatusesRef = useRef<Map<string, TimerStatus> | null>(null);
 

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createEmptyDocument, createRandomTable } from "../../dashboard/document";
+import { activeSession, createEmptyDocument, createRandomTable } from "../../dashboard/document";
 import type { AppDocument, RandomTable } from "../../dashboard/types";
 import { renderWithDashboard } from "../../test/renderWithDashboard";
 import { TableSidebarPanel } from "./TableSidebarPanel";
@@ -177,7 +177,7 @@ describe("Random tables", () => {
 
     const tile = screen.getByTestId("table-tile-table-1");
     expect(tile).toBeInTheDocument();
-    expect(readDocument().session.activeTableIds).toEqual(["table-1"]);
+    expect(activeSession(readDocument()).activeTableIds).toEqual(["table-1"]);
     expect(within(tile).getByText("Loot")).toBeInTheDocument();
     expect(within(tile).getByText("Treasure")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Active" })).toBeDisabled();
@@ -186,7 +186,7 @@ describe("Random tables", () => {
     random.mockReturnValue(0);
     fireEvent.click(within(tile).getByRole("button", { name: "Roll" }));
     expect(within(tile).getByText("Gold coin")).toBeInTheDocument();
-    const firstResult = readDocument().session.tableResults["table-1"];
+    const firstResult = activeSession(readDocument()).tableResults["table-1"];
     expect(firstResult).toMatchObject({
       entryId: "entry-1",
       text: "Gold coin",
@@ -197,7 +197,7 @@ describe("Random tables", () => {
     fireEvent.click(within(tile).getByRole("button", { name: "Roll again" }));
     expect(within(tile).getByText("Empty chest")).toBeInTheDocument();
     expect(within(tile).queryByText("Gold coin")).not.toBeInTheDocument();
-    expect(readDocument().session.tableResults["table-1"]).toMatchObject({
+    expect(activeSession(readDocument()).tableResults["table-1"]).toMatchObject({
       entryId: "entry-2",
       text: "Empty chest",
     });
@@ -220,7 +220,7 @@ describe("Random tables", () => {
       entries: [{ id: "w1", text: "Rain", weight: 1 }],
     });
     const document = documentWithTables(table);
-    document.session.activeTableIds = ["dup-table"];
+    activeSession(document).activeTableIds = ["dup-table"];
     const { readDocument } = renderWithDashboard(
       <>
         <TableSidebarPanel onClose={() => {}} />
@@ -235,7 +235,7 @@ describe("Random tables", () => {
     expect(activeButton).toBeDisabled();
     fireEvent.click(activeButton);
     expect(screen.getAllByTestId("table-tile-dup-table")).toHaveLength(1);
-    expect(readDocument().session.activeTableIds).toEqual(["dup-table"]);
+    expect(activeSession(readDocument()).activeTableIds).toEqual(["dup-table"]);
   });
 
   it("asks for confirmation before deleting a table and clears its active tile and result", async () => {
@@ -250,8 +250,8 @@ describe("Random tables", () => {
       entries: [{ id: "del-1", text: "Gone", weight: 1 }],
     });
     const document = documentWithTables(keep, target);
-    document.session.activeTableIds = ["delete-table", "keep-table"];
-    document.session.tableResults = {
+    activeSession(document).activeTableIds = ["delete-table", "keep-table"];
+    activeSession(document).tableResults = {
       "delete-table": {
         entryId: "del-1",
         text: "Old result",
@@ -287,8 +287,8 @@ describe("Random tables", () => {
     expect(after.library.tables.map((table) => table.id)).toEqual([
       "keep-table",
     ]);
-    expect(after.session.activeTableIds).toEqual(["keep-table"]);
-    expect(after.session.tableResults["delete-table"]).toBeUndefined();
+    expect(activeSession(after).activeTableIds).toEqual(["keep-table"]);
+    expect(activeSession(after).tableResults["delete-table"]).toBeUndefined();
     expect(
       screen.queryByTestId("table-tile-delete-table"),
     ).not.toBeInTheDocument();
@@ -307,7 +307,7 @@ describe("Random tables", () => {
       entries: [{ id: "edit-entry", text: "Result", weight: 3 }],
     });
     const document = documentWithTables(table);
-    document.session.activeTableIds = ["edit-table"];
+    activeSession(document).activeTableIds = ["edit-table"];
     const { readDocument } = renderWithDashboard(
       <>
         <TableSidebarPanel onClose={() => {}} />

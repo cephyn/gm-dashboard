@@ -5,10 +5,15 @@ import type {
   HealthTracker,
   IncrementalTimer,
   RandomTable,
+  SessionState,
   TimerGroup,
 } from "./types";
 
 export const SCHEMA_VERSION = 1 as const;
+
+export function activeSession(document: AppDocument): SessionState {
+  return document.session;
+}
 
 export function createId(): string {
   return crypto.randomUUID();

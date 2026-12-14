@@ -1,5 +1,6 @@
 import { useRef, type CSSProperties, type RefObject } from "react";
 import { useDashboard } from "./DashboardContext";
+import { activeSession } from "./document";
 import { FEATURE_REGISTRY, type ZoneId } from "./featureRegistry";
 import { PanelResizer } from "./PanelResizer";
 import { DEFAULT_PANEL_SIZES, panelSizeBounds } from "./panelLayout";
@@ -42,11 +43,11 @@ export function DashboardShell() {
     return <div className="app-loading">Loading...</div>;
   }
 
-  const panelSizes = document.session.panelSizes ?? {};
-  const hasOpenCreature = document.session.openCreatureIds.some((creatureId) =>
+  const panelSizes = activeSession(document).panelSizes ?? {};
+  const hasOpenCreature = activeSession(document).openCreatureIds.some((creatureId) =>
     document.library.creatures.some((creature) => creature.id === creatureId),
   );
-  const drawerExpanded = hasOpenCreature && document.session.statBlockDrawerExpanded;
+  const drawerExpanded = hasOpenCreature && activeSession(document).statBlockDrawerExpanded;
 
   const containerSizeFor = (panel: PanelSizeKey): number => {
     if (panel === "sidebarWidth") {

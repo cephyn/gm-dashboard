@@ -1,3 +1,4 @@
+import { activeSession } from "../../dashboard/document";
 import type { SearchQuery, SearchResult } from "../../dashboard/search";
 import { matchesAllTokens, matchesName } from "../../dashboard/search";
 import type { AppDocument } from "../../dashboard/types";
@@ -6,7 +7,7 @@ export function searchTrackers(document: AppDocument, query: SearchQuery): Searc
   if (query.tokens.length === 0) {
     return [];
   }
-  return document.session.trackers
+  return activeSession(document).trackers
     .filter((tracker) =>
       matchesAllTokens(query.tokens, [tracker.name, tracker.poolLabel, tracker.note]),
     )

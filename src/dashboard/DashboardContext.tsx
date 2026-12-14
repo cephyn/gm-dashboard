@@ -11,7 +11,7 @@ import {
   type Dispatch,
   type ReactNode,
 } from "react";
-import { createEmptyDocument } from "./document";
+import { activeSession, createEmptyDocument } from "./document";
 import { dashboardReducer, type DashboardAction } from "./reducer";
 import { SAVE_DEBOUNCE_MS, tauriStorage, type LoadResult, type StorageAdapter } from "./storage";
 import type { AppDocument } from "./types";
@@ -159,7 +159,7 @@ export function DashboardProvider({
     };
   }, [loaded, flushPendingSave]);
 
-  const hasRunningTimer = document.session.timers.some((timer) => timer.status === "running");
+  const hasRunningTimer = activeSession(document).timers.some((timer) => timer.status === "running");
 
   useEffect(() => {
     if (!loaded || !hasRunningTimer) return;

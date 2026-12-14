@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useDashboard } from "../../dashboard/DashboardContext";
+import { activeSession } from "../../dashboard/document";
 import { TrackerCard } from "./TrackerCard";
 import { TrackerEditor } from "./TrackerEditor";
 
 export function HealthPanel() {
   const { document } = useDashboard();
-  const trackers = document.session.trackers;
+  const trackers = activeSession(document).trackers;
   const [adding, setAdding] = useState(false);
 
   return (
