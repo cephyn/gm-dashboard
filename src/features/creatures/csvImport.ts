@@ -77,13 +77,27 @@ function mapColumns(
   }
 
   for (const columnIndex of emptyHeaderColumns) {
-    const hasValue = dataRows.some(
+    const recordWithValue = dataRows.find(
       (record) => (record.cells[columnIndex] ?? "").trim() !== "",
     );
-    if (hasValue) {
+    if (recordWithValue !== undefined) {
       throw new Error(
-        `${filename}: row ${header.row}: column ${columnIndex + 1} has a value but no header.`,
+        `${filename}: row ${recordWithValue.row}: column ${columnIndex + 1} has a value but no header.`,
       );
+    }
+  }
+
+  for (const record of dataRows) {
+    for (
+      let columnIndex = header.cells.length;
+      columnIndex < record.cells.length;
+      columnIndex += 1
+    ) {
+      if ((record.cells[columnIndex] ?? "").trim() !== "") {
+        throw new Error(
+          `${filename}: row ${record.row}: column ${columnIndex + 1} has a value but no header.`,
+        );
+      }
     }
   }
 

@@ -98,4 +98,17 @@ describe("parseCreatureCsv", () => {
     );
     expect(() => parseCreatureCsv("Bad.csv", "")).toThrow(/no creatures/i);
   });
+
+  it("rejects extra values beyond the header but allows empty trailing cells", () => {
+    expect(() =>
+      parseCreatureCsv("Bad.csv", "name\nGoblin,15"),
+    ).toThrow(/Bad\.csv.*row 2.*column 2.*header/i);
+    expect(() =>
+      parseCreatureCsv("Bad.csv", "name,system\nGoblin,Generic,15"),
+    ).toThrow(/Bad\.csv.*row 2.*column 3.*header/i);
+    expect(
+      parseCreatureCsv("Beasts.csv", "name\nWolf,", sequentialIds())
+        .creatures[0].name,
+    ).toBe("Wolf");
+  });
 });
