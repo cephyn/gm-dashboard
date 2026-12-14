@@ -16,7 +16,7 @@ Render a download link in the Creature library panel whose `href` is a data URL 
 - Add a `Download CSV template` link beside `New creature` and `Import CSV` in `CreatureSidebarPanel`.
 - The template is header-only with columns `name,system,tags,maxHp,notes,AC,Speed`.
 - The suggestion downloads as `My Creatures.csv`. Because the filename sets the creature library name, the user renames the file to name their library.
-- The link has no side effects on app state. It does not clear import errors or status.
+- Clicking the link sets the panel status message to confirm the download started and points to the Downloads folder. It does not change the document or clear import errors.
 - The link title tells the user to rename the downloaded file to name the creature library.
 - Style the link to match the panel buttons.
 
@@ -41,3 +41,4 @@ Render a download link in the Creature library panel whose `href` is a data URL 
 - Assert the data URL decodes to the CSV content.
 - Assert a filled template row parses as a creature in the `My Creatures` library with `AC` and `Speed` as fields.
 - Assert the Creature library panel shows the download link with the expected `download` name and decoded CSV header.
+- Assert clicking the link shows status feedback that the download started in the Downloads folder.

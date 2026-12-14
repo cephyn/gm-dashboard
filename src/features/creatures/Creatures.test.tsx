@@ -631,4 +631,18 @@ describe("Creatures", () => {
       "name,system,tags,maxHp,notes,AC,Speed\n",
     );
   });
+
+  it("shows feedback when the creature CSV template download starts", async () => {
+    renderCreatures();
+    await waitForLoad();
+
+    const link = screen.getByRole("link", { name: "Download CSV template" });
+    link.addEventListener("click", (event) => event.preventDefault(), {
+      once: true,
+    });
+    fireEvent.click(link);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Template download started. Check your Downloads folder for My Creatures.csv.",
+    );
+  });
 });

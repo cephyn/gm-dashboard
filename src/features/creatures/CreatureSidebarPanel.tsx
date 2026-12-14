@@ -242,6 +242,11 @@ export function CreatureSidebarPanel({ onClose }: CreatureSidebarPanelProps) {
           href={creatureCsvTemplateHref()}
           download={CREATURE_CSV_TEMPLATE_FILENAME}
           title="Rename the downloaded file to name the creature library."
+          onClick={() =>
+            setImportStatus(
+              "Template download started. Check your Downloads folder for My Creatures.csv.",
+            )
+          }
         >
           Download CSV template
         </a>
