@@ -4,14 +4,33 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
+const DEFAULT_WORKSPACE_ID: &str = "default";
+const DEFAULT_WORKSPACE_NAME: &str = "Default";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppDocument {
     pub schema_version: u32,
     pub library: Library,
+    pub workspaces: Vec<Workspace>,
+    pub active_workspace_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Workspace {
+    pub id: String,
+    pub name: String,
     pub session: Session,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct V1AppDocument {
+    schema_version: u32,
+    library: Library,
+    session: Session,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -179,16 +198,68 @@ pub fn load_from_path(path: &Path) -> LoadOutcome {
         }
     };
 
-    match serde_json::from_slice::<AppDocument>(&bytes) {
-        Ok(document) if document.schema_version == SCHEMA_VERSION => {
-            LoadOutcome::Ok { document }
+    let value: serde_json::Value = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(error) => return backup_and_error(path, format!("Invalid app data: {error}.")),
+    };
+    let version = match value
+        .get("schemaVersion")
+        .and_then(serde_json::Value::as_u64)
+    {
+        Some(version) => version,
+        None => {
+            return backup_and_error(path, "Invalid app data: missing schemaVersion.".to_string());
         }
-        Ok(document) => backup_and_error(
-            path,
-            format!("Unsupported schema version {}.", document.schema_version),
-        ),
-        Err(error) => backup_and_error(path, format!("Invalid app data: {error}.")),
+    };
+    match version {
+        1 => match serde_json::from_value::<V1AppDocument>(value) {
+            Ok(v1) => LoadOutcome::Ok {
+                document: migrate_v1(v1),
+            },
+            Err(error) => backup_and_error(path, format!("Invalid app data: {error}.")),
+        },
+        version if version == u64::from(SCHEMA_VERSION) => {
+            match serde_json::from_value::<AppDocument>(value) {
+                Ok(document) => match validate_document(&document) {
+                    Ok(()) => LoadOutcome::Ok { document },
+                    Err(reason) => backup_and_error(path, format!("Invalid app data: {reason}.")),
+                },
+                Err(error) => backup_and_error(path, format!("Invalid app data: {error}.")),
+            }
+        }
+        version => backup_and_error(path, format!("Unsupported schema version {version}.")),
     }
+}
+
+fn migrate_v1(document: V1AppDocument) -> AppDocument {
+    debug_assert_eq!(document.schema_version, 1);
+    AppDocument {
+        schema_version: SCHEMA_VERSION,
+        library: document.library,
+        workspaces: vec![Workspace {
+            id: DEFAULT_WORKSPACE_ID.to_string(),
+            name: DEFAULT_WORKSPACE_NAME.to_string(),
+            session: document.session,
+        }],
+        active_workspace_id: DEFAULT_WORKSPACE_ID.to_string(),
+    }
+}
+
+fn validate_document(document: &AppDocument) -> Result<(), String> {
+    if document.workspaces.is_empty() {
+        return Err("workspaces must not be empty".to_string());
+    }
+    if !document
+        .workspaces
+        .iter()
+        .any(|workspace| workspace.id == document.active_workspace_id)
+    {
+        return Err(format!(
+            "active workspace '{}' was not found",
+            document.active_workspace_id
+        ));
+    }
+    Ok(())
 }
 
 fn backup_and_error(path: &Path, reason: String) -> LoadOutcome {
@@ -303,7 +374,7 @@ mod tests {
 
     fn sample_document() -> AppDocument {
         AppDocument {
-            schema_version: 1,
+            schema_version: 2,
             library: Library {
                 tables: vec![RandomTable {
                     id: "table-1".to_string(),
@@ -330,50 +401,55 @@ mod tests {
                     notes: "Sneaky".to_string(),
                 }],
             },
-            session: Session {
-                timers: vec![Timer {
-                    id: "timer-1".to_string(),
-                    name: "Round".to_string(),
-                    r#type: None,
-                    initial_value: None,
-                    value: None,
-                    group_id: None,
-                    duration_ms: 60_000,
-                    remaining_ms: 45_000,
-                    status: TimerStatus::Running,
-                    ends_at: Some(1_700_000_000_000),
-                    muted: true,
-                }],
-                timer_groups: vec![],
-                active_table_ids: vec!["table-1".to_string()],
-                table_results: HashMap::from([(
-                    "table-1".to_string(),
-                    RollResult {
-                        entry_id: "entry-1".to_string(),
-                        text: "Gold".to_string(),
-                        rolled_at: 1_700_000_000_000,
+            workspaces: vec![Workspace {
+                id: "default".to_string(),
+                name: "Default".to_string(),
+                session: Session {
+                    timers: vec![Timer {
+                        id: "timer-1".to_string(),
+                        name: "Round".to_string(),
+                        r#type: None,
+                        initial_value: None,
+                        value: None,
+                        group_id: None,
+                        duration_ms: 60_000,
+                        remaining_ms: 45_000,
+                        status: TimerStatus::Running,
+                        ends_at: Some(1_700_000_000_000),
+                        muted: true,
+                    }],
+                    timer_groups: vec![],
+                    active_table_ids: vec!["table-1".to_string()],
+                    table_results: HashMap::from([(
+                        "table-1".to_string(),
+                        RollResult {
+                            entry_id: "entry-1".to_string(),
+                            text: "Gold".to_string(),
+                            rolled_at: 1_700_000_000_000,
+                        },
+                    )]),
+                    trackers: vec![HealthTracker {
+                        id: "tracker-1".to_string(),
+                        name: "Goblin HP".to_string(),
+                        pool_label: "HP".to_string(),
+                        current: 5.0,
+                        max: 7.0,
+                        step: 1.0,
+                        note: "poisoned".to_string(),
+                        creature_id: Some("creature-1".to_string()),
+                    }],
+                    panel_sizes: PanelSizes {
+                        sidebar_width: Some(280),
+                        top_height: Some(140),
+                        right_width: Some(320),
+                        drawer_height: Some(220),
                     },
-                )]),
-                trackers: vec![HealthTracker {
-                    id: "tracker-1".to_string(),
-                    name: "Goblin HP".to_string(),
-                    pool_label: "HP".to_string(),
-                    current: 5.0,
-                    max: 7.0,
-                    step: 1.0,
-                    note: "poisoned".to_string(),
-                    creature_id: Some("creature-1".to_string()),
-                }],
-                panel_sizes: PanelSizes {
-                    sidebar_width: Some(280),
-                    top_height: Some(140),
-                    right_width: Some(320),
-                    drawer_height: Some(220),
+                    open_creature_ids: vec!["creature-1".to_string()],
+                    active_creature_tab_id: Some("creature-1".to_string()),
+                    stat_block_drawer_expanded: true,
                 },
-                open_creature_ids: vec!["creature-1".to_string()],
-                active_creature_tab_id: Some("creature-1".to_string()),
-                stat_block_drawer_expanded: true,
-            },
+            }],
+            active_workspace_id: "default".to_string(),
         }
     }
 
@@ -400,23 +476,38 @@ mod tests {
         let dir = test_dir("incremental");
         let path = dir.join("app-data.json");
         let mut json = serde_json::to_value(sample_document()).unwrap();
-        json["session"]["timerGroups"] =
+        json["workspaces"][0]["session"]["timerGroups"] =
             serde_json::json!([{ "id": "group-1", "name": "Initiative" }]);
-        json["session"]["timers"][0]["type"] = serde_json::json!("incremental");
-        json["session"]["timers"][0]["initialValue"] = serde_json::json!(4);
-        json["session"]["timers"][0]["value"] = serde_json::json!(2);
-        json["session"]["timers"][0]["groupId"] = serde_json::json!("group-1");
+        json["workspaces"][0]["session"]["timers"][0]["type"] = serde_json::json!("incremental");
+        json["workspaces"][0]["session"]["timers"][0]["initialValue"] = serde_json::json!(4);
+        json["workspaces"][0]["session"]["timers"][0]["value"] = serde_json::json!(2);
+        json["workspaces"][0]["session"]["timers"][0]["groupId"] = serde_json::json!("group-1");
         let document: AppDocument = serde_json::from_value(json).unwrap();
         save_to_path(&path, &document).unwrap();
         assert_eq!(load_from_path(&path), LoadOutcome::Ok { document });
         let saved: serde_json::Value =
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        assert_eq!(saved["session"]["timerGroups"][0]["id"], "group-1");
-        assert_eq!(saved["session"]["timerGroups"][0]["name"], "Initiative");
-        assert_eq!(saved["session"]["timers"][0]["type"], "incremental");
-        assert_eq!(saved["session"]["timers"][0]["initialValue"], 4);
-        assert_eq!(saved["session"]["timers"][0]["value"], 2);
-        assert_eq!(saved["session"]["timers"][0]["groupId"], "group-1");
+        assert_eq!(
+            saved["workspaces"][0]["session"]["timerGroups"][0]["id"],
+            "group-1"
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["timerGroups"][0]["name"],
+            "Initiative"
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["timers"][0]["type"],
+            "incremental"
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["timers"][0]["initialValue"],
+            4
+        );
+        assert_eq!(saved["workspaces"][0]["session"]["timers"][0]["value"], 2);
+        assert_eq!(
+            saved["workspaces"][0]["session"]["timers"][0]["groupId"],
+            "group-1"
+        );
     }
 
     #[test]
@@ -428,10 +519,22 @@ mod tests {
         assert_eq!(load_from_path(&path), LoadOutcome::Ok { document });
         let saved: serde_json::Value =
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
-        assert_eq!(saved["session"]["panelSizes"]["sidebarWidth"], 280);
-        assert_eq!(saved["session"]["panelSizes"]["topHeight"], 140);
-        assert_eq!(saved["session"]["panelSizes"]["rightWidth"], 320);
-        assert_eq!(saved["session"]["panelSizes"]["drawerHeight"], 220);
+        assert_eq!(
+            saved["workspaces"][0]["session"]["panelSizes"]["sidebarWidth"],
+            280
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["panelSizes"]["topHeight"],
+            140
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["panelSizes"]["rightWidth"],
+            320
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["panelSizes"]["drawerHeight"],
+            220
+        );
     }
 
     #[test]
@@ -450,7 +553,7 @@ mod tests {
         let dir = test_dir("version");
         let path = dir.join("app-data.json");
         let mut value = serde_json::to_value(sample_document()).unwrap();
-        value["schemaVersion"] = serde_json::json!(2);
+        value["schemaVersion"] = serde_json::json!(3);
         std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
         let outcome = load_from_path(&path);
         assert!(matches!(outcome, LoadOutcome::Error { .. }));
@@ -464,12 +567,9 @@ mod tests {
         let path = dir.join("app-data.json");
         save_to_path(&path, &sample_document()).unwrap();
         let mut changed = sample_document();
-        changed.session.trackers[0].current = -3.0;
+        changed.workspaces[0].session.trackers[0].current = -3.0;
         save_to_path(&path, &changed).unwrap();
-        assert_eq!(
-            load_from_path(&path),
-            LoadOutcome::Ok { document: changed }
-        );
+        assert_eq!(load_from_path(&path), LoadOutcome::Ok { document: changed });
     }
 
     #[test]
@@ -477,7 +577,7 @@ mod tests {
         let dir = test_dir("optional");
         let path = dir.join("app-data.json");
         let json = serde_json::json!({
-            "schemaVersion": 1,
+            "schemaVersion": 2,
             "library": {
                 "tables": [],
                 "creatures": [{
@@ -488,41 +588,51 @@ mod tests {
                     "notes": ""
                 }]
             },
-            "session": {
-                "timers": [{
-                    "id": "timer-1",
-                    "name": "Timer",
-                    "durationMs": 1000,
-                    "remainingMs": 1000,
-                    "status": "idle",
-                    "muted": false
-                }],
-                "activeTableIds": [],
-                "tableResults": {},
-                "trackers": [{
-                    "id": "tracker-1",
-                    "name": "HP",
-                    "poolLabel": "HP",
-                    "current": 0,
-                    "max": 0,
-                    "step": 1,
-                    "note": ""
-                }],
-                "openCreatureIds": [],
-                "statBlockDrawerExpanded": false
-            }
+            "workspaces": [{
+                "id": "default",
+                "name": "Default",
+                "session": {
+                    "timers": [{
+                        "id": "timer-1",
+                        "name": "Timer",
+                        "durationMs": 1000,
+                        "remainingMs": 1000,
+                        "status": "idle",
+                        "muted": false
+                    }],
+                    "activeTableIds": [],
+                    "tableResults": {},
+                    "trackers": [{
+                        "id": "tracker-1",
+                        "name": "HP",
+                        "poolLabel": "HP",
+                        "current": 0,
+                        "max": 0,
+                        "step": 1,
+                        "note": ""
+                    }],
+                    "openCreatureIds": [],
+                    "statBlockDrawerExpanded": false
+                }
+            }],
+            "activeWorkspaceId": "default"
         });
         std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
         match load_from_path(&path) {
             LoadOutcome::Ok { document } => {
+                assert_eq!(document.active_workspace_id, "default");
+                assert_eq!(document.workspaces.len(), 1);
+                assert_eq!(document.workspaces[0].id, "default");
+                assert_eq!(document.workspaces[0].name, "Default");
+                let session = &document.workspaces[0].session;
                 assert_eq!(document.library.creatures[0].system, None);
                 assert_eq!(document.library.creatures[0].max_hp, None);
-                assert_eq!(document.session.timers[0].ends_at, None);
-                assert_eq!(document.session.timers[0].group_id, None);
-                assert!(document.session.timer_groups.is_empty());
-                assert_eq!(document.session.panel_sizes, PanelSizes::default());
-                assert_eq!(document.session.trackers[0].creature_id, None);
-                assert_eq!(document.session.active_creature_tab_id, None);
+                assert_eq!(session.timers[0].ends_at, None);
+                assert_eq!(session.timers[0].group_id, None);
+                assert!(session.timer_groups.is_empty());
+                assert_eq!(session.panel_sizes, PanelSizes::default());
+                assert_eq!(session.trackers[0].creature_id, None);
+                assert_eq!(session.active_creature_tab_id, None);
             }
             other => panic!("expected ok outcome, got {other:?}"),
         }
@@ -535,7 +645,14 @@ mod tests {
         })
         .unwrap();
         assert_eq!(ok["status"], "ok");
-        assert_eq!(ok["document"]["schemaVersion"], 1);
+        assert_eq!(ok["document"]["schemaVersion"], 2);
+        assert_eq!(ok["document"]["activeWorkspaceId"], "default");
+        assert_eq!(ok["document"]["workspaces"][0]["id"], "default");
+        assert_eq!(ok["document"]["workspaces"][0]["name"], "Default");
+        assert_eq!(
+            ok["document"]["workspaces"][0]["session"]["timers"][0]["id"],
+            "timer-1"
+        );
         assert_eq!(
             serde_json::to_value(LoadOutcome::Empty).unwrap(),
             serde_json::json!({ "status": "empty" })
@@ -547,5 +664,171 @@ mod tests {
             .unwrap(),
             serde_json::json!({ "status": "error", "message": "bad" })
         );
+    }
+
+    #[test]
+    fn v1_document_migrates_to_default_workspace() {
+        let dir = test_dir("v1-migration");
+        let path = dir.join("app-data.json");
+        let json = serde_json::json!({
+            "schemaVersion": 1,
+            "library": {
+                "tables": [{
+                    "id": "table-1",
+                    "name": "Loot",
+                    "description": "Loot table",
+                    "tags": ["loot"],
+                    "entries": [{
+                        "id": "entry-1",
+                        "text": "Gold",
+                        "weight": 2
+                    }]
+                }],
+                "creatures": [{
+                    "id": "creature-1",
+                    "name": "Goblin",
+                    "system": "D&D",
+                    "tags": ["humanoid"],
+                    "maxHp": 7,
+                    "fields": [{
+                        "id": "field-1",
+                        "label": "AC",
+                        "value": "15"
+                    }],
+                    "notes": "Sneaky"
+                }]
+            },
+            "session": {
+                "timers": [{
+                    "id": "timer-1",
+                    "name": "Round",
+                    "durationMs": 60000,
+                    "remainingMs": 45000,
+                    "status": "running",
+                    "endsAt": 1_700_000_000_000u64,
+                    "muted": true
+                }],
+                "panelSizes": {
+                    "sidebarWidth": 280,
+                    "topHeight": 140,
+                    "rightWidth": 320,
+                    "drawerHeight": 220
+                },
+                "activeTableIds": ["table-1"],
+                "tableResults": {
+                    "table-1": {
+                        "entryId": "entry-1",
+                        "text": "Gold",
+                        "rolledAt": 1_700_000_000_000u64
+                    }
+                },
+                "trackers": [{
+                    "id": "tracker-1",
+                    "name": "Goblin HP",
+                    "poolLabel": "HP",
+                    "current": 5,
+                    "max": 7,
+                    "step": 1,
+                    "note": "poisoned",
+                    "creatureId": "creature-1"
+                }],
+                "openCreatureIds": ["creature-1"],
+                "activeCreatureTabId": "creature-1",
+                "statBlockDrawerExpanded": true
+            }
+        });
+        std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+        let v1: V1AppDocument = serde_json::from_value(json).unwrap();
+        let document = match load_from_path(&path) {
+            LoadOutcome::Ok { document } => document,
+            other => panic!("expected ok outcome, got {other:?}"),
+        };
+        assert_eq!(document.schema_version, 2);
+        assert_eq!(document.library, v1.library);
+        assert_eq!(document.workspaces.len(), 1);
+        assert_eq!(document.workspaces[0].id, "default");
+        assert_eq!(document.workspaces[0].name, "Default");
+        assert_eq!(document.workspaces[0].session, v1.session);
+        assert_eq!(document.active_workspace_id, "default");
+        let session = &document.workspaces[0].session;
+        assert_eq!(session.timers[0].status, TimerStatus::Running);
+        assert_eq!(session.timers[0].ends_at, Some(1_700_000_000_000));
+        assert_eq!(session.active_table_ids, vec!["table-1".to_string()]);
+        assert_eq!(session.table_results["table-1"].entry_id, "entry-1");
+        assert_eq!(session.trackers[0].current, 5.0);
+        assert_eq!(session.open_creature_ids, vec!["creature-1".to_string()]);
+        assert_eq!(
+            session.active_creature_tab_id,
+            Some("creature-1".to_string())
+        );
+        assert_eq!(session.panel_sizes.sidebar_width, Some(280));
+        assert_eq!(session.panel_sizes.drawer_height, Some(220));
+
+        save_to_path(&path, &document).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["schemaVersion"], 2);
+        assert_eq!(saved["activeWorkspaceId"], "default");
+        assert_eq!(saved["workspaces"][0]["id"], "default");
+        assert_eq!(saved["workspaces"][0]["name"], "Default");
+        assert_eq!(
+            saved["workspaces"][0]["session"]["timers"][0]["status"],
+            "running"
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["activeTableIds"][0],
+            "table-1"
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["tableResults"]["table-1"]["entryId"],
+            "entry-1"
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["trackers"][0]["current"],
+            5.0
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["openCreatureIds"][0],
+            "creature-1"
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["activeCreatureTabId"],
+            "creature-1"
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["panelSizes"]["sidebarWidth"],
+            280
+        );
+        assert_eq!(
+            saved["workspaces"][0]["session"]["panelSizes"]["drawerHeight"],
+            220
+        );
+        assert!(saved.get("session").is_none());
+    }
+
+    #[test]
+    fn v2_with_unknown_active_workspace_is_backed_up_and_errors() {
+        let dir = test_dir("bad-active-workspace");
+        let path = dir.join("app-data.json");
+        let mut value = serde_json::to_value(sample_document()).unwrap();
+        value["activeWorkspaceId"] = serde_json::json!("missing");
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        let outcome = load_from_path(&path);
+        assert!(matches!(outcome, LoadOutcome::Error { .. }));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn v2_with_no_workspaces_is_backed_up_and_errors() {
+        let dir = test_dir("no-workspaces");
+        let path = dir.join("app-data.json");
+        let mut value = serde_json::to_value(sample_document()).unwrap();
+        value["workspaces"] = serde_json::json!([]);
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        let outcome = load_from_path(&path);
+        assert!(matches!(outcome, LoadOutcome::Error { .. }));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
     }
 }
