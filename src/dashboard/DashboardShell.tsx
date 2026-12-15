@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type RefObject } from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { useDashboard } from "./DashboardContext";
 import { activeSession, activeWorkspace } from "./document";
 import { FEATURE_REGISTRY, type ZoneId } from "./featureRegistry";
@@ -39,10 +39,12 @@ export function DashboardShell() {
   const middleRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
-
-  if (!loaded) {
-    return <div className="app-loading">Loading...</div>;
-  }
+  const previousLayoutRef = useRef<{
+    workspaceId: string;
+    theme: string;
+    topHeight: number;
+    drawerHeight: number;
+  } | null>(null);
 
   const session = activeSession(document);
   const theme = workspaceTheme(activeWorkspace(document));
@@ -51,6 +53,47 @@ export function DashboardShell() {
     document.library.creatures.some((creature) => creature.id === creatureId),
   );
   const drawerExpanded = hasOpenCreature && session.statBlockDrawerExpanded;
+
+  useLayoutEffect(() => {
+    if (!loaded) return;
+    const topHeight = topRef.current?.getBoundingClientRect().height ?? 0;
+    const drawerHeight = drawerRef.current?.getBoundingClientRect().height ?? 0;
+    const previous = previousLayoutRef.current;
+    if (
+      previous !== null &&
+      previous.workspaceId === document.activeWorkspaceId &&
+      previous.theme !== theme
+    ) {
+      if (panelSizes.topHeight === undefined && previous.topHeight > 0) {
+        dispatch({
+          type: "SET_PANEL_SIZE",
+          panel: "topHeight",
+          size: Math.round(previous.topHeight),
+        });
+      }
+      if (
+        drawerExpanded &&
+        panelSizes.drawerHeight === undefined &&
+        previous.drawerHeight > 0
+      ) {
+        dispatch({
+          type: "SET_PANEL_SIZE",
+          panel: "drawerHeight",
+          size: Math.round(previous.drawerHeight),
+        });
+      }
+    }
+    previousLayoutRef.current = {
+      workspaceId: document.activeWorkspaceId,
+      theme,
+      topHeight,
+      drawerHeight,
+    };
+  });
+
+  if (!loaded) {
+    return <div className="app-loading">Loading...</div>;
+  }
 
   const containerSizeFor = (panel: PanelSizeKey): number => {
     if (panel === "sidebarWidth") {

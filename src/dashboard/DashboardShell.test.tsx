@@ -539,6 +539,66 @@ describe("DashboardShell", () => {
     await screen.findByLabelText(SEARCH_LABEL);
     expect(document.querySelector(".shell")).toHaveAttribute("data-theme", "default");
   });
+
+  it("keeps auto-sized panel heights when the theme changes", async () => {
+    const initial = createEmptyDocument();
+    activeSession(initial).timers = [createTimer({ id: "timer-1", name: "Round Timer" })];
+    initial.library.creatures = [createCreature({ id: "goblin-1", name: "Goblin" })];
+    activeSession(initial).openCreatureIds = ["goblin-1"];
+    activeSession(initial).activeCreatureTabId = "goblin-1";
+    activeSession(initial).statBlockDrawerExpanded = true;
+    const makeRect = (height: number): DOMRect =>
+      ({
+        x: 0,
+        y: 0,
+        width: 0,
+        height,
+        top: 0,
+        right: 0,
+        bottom: height,
+        left: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const rectSpy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const element = this as HTMLElement;
+        const theme = document.querySelector(".shell")?.getAttribute("data-theme") ?? "default";
+        if (element.classList.contains("zone--top")) {
+          const fixed = Number.parseFloat(element.style.height);
+          return makeRect(Number.isFinite(fixed) ? fixed : theme === "default" ? 118 : 193);
+        }
+        if (element.classList.contains("zone--drawer")) {
+          const fixed = Number.parseFloat(element.style.height);
+          return makeRect(Number.isFinite(fixed) ? fixed : theme === "default" ? 160 : 220);
+        }
+        return makeRect(0);
+      });
+
+    try {
+      const { readDocument } = renderWithDashboard(<DashboardShell />, initial);
+      await screen.findByLabelText(SEARCH_LABEL);
+      const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+      const top = document.querySelector<HTMLElement>(".zone--top") as HTMLElement;
+      const drawer = document.querySelector<HTMLElement>(".zone--drawer") as HTMLElement;
+      expect(top.style.height).toBe("");
+      expect(drawer.style.height).toBe("");
+
+      fireEvent.change(screen.getByRole("combobox", { name: "Theme" }), {
+        target: { value: "sci-fi" },
+      });
+
+      expect(shell).toHaveAttribute("data-theme", "sci-fi");
+      expect(top.style.height).toBe("118px");
+      expect(drawer.style.height).toBe("160px");
+      expect(activeSession(readDocument()).panelSizes).toEqual({
+        topHeight: 118,
+        drawerHeight: 160,
+      });
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
 });
 
 describe("featureRegistry", () => {
