@@ -48,6 +48,13 @@ describe("document factories", () => {
     expect(fantasy.theme).toBe("fantasy");
   });
 
+  it("stores an optional workspace color mode only when provided", () => {
+    const plain = createWorkspace({ id: "ws-plain-mode", name: "Plain" });
+    expect("colorMode" in plain).toBe(false);
+    const dark = createWorkspace({ id: "ws-dark-mode", name: "Dark", colorMode: "dark" });
+    expect(dark.colorMode).toBe("dark");
+  });
+
   it("resolves the active workspace and throws when it is unknown", () => {
     const document = createEmptyDocument();
     const other = createWorkspace({ id: "ws-2", name: "Combat" });
