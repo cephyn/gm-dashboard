@@ -1180,6 +1180,86 @@ describe("workspaces", () => {
     expect(combat.session.trackers[0].creatureId).toBeUndefined();
     expect(dashboardReducer(next, { type: "DELETE_CREATURE", id: "missing" })).toBe(next);
   });
+
+  it("sets one workspace theme and ignores no-op or invalid updates", () => {
+    const state = makeState();
+    const firstId = state.activeWorkspaceId;
+    const second = createWorkspace({ id: "ws-2", name: "Combat", theme: "sci-fi" });
+    const seeded: AppDocument = {
+      ...state,
+      workspaces: [...state.workspaces, second],
+      activeWorkspaceId: second.id,
+    };
+
+    expect(
+      dashboardReducer(seeded, {
+        type: "SET_WORKSPACE_THEME",
+        id: firstId,
+        theme: "default",
+      }),
+    ).toBe(seeded);
+
+    const themed = dashboardReducer(seeded, {
+      type: "SET_WORKSPACE_THEME",
+      id: firstId,
+      theme: "fantasy",
+    });
+    expect(themed.workspaces.find((workspace) => workspace.id === firstId)?.theme).toBe(
+      "fantasy",
+    );
+    expect(themed.workspaces.find((workspace) => workspace.id === "ws-2")?.theme).toBe(
+      "sci-fi",
+    );
+    expect(themed.activeWorkspaceId).toBe(second.id);
+
+    expect(
+      dashboardReducer(themed, {
+        type: "SET_WORKSPACE_THEME",
+        id: firstId,
+        theme: "fantasy",
+      }),
+    ).toBe(themed);
+    expect(
+      dashboardReducer(themed, {
+        type: "SET_WORKSPACE_THEME",
+        id: "missing",
+        theme: "modern",
+      }),
+    ).toBe(themed);
+    expect(
+      dashboardReducer(themed, {
+        type: "SET_WORKSPACE_THEME",
+        id: firstId,
+        theme: "horror" as never,
+      }),
+    ).toBe(themed);
+  });
+
+  it("copies the theme on Save as and starts New blank with Default", () => {
+    const state = makeState();
+    const sourceId = state.activeWorkspaceId;
+    const themed = dashboardReducer(state, {
+      type: "SET_WORKSPACE_THEME",
+      id: sourceId,
+      theme: "modern",
+    });
+
+    const saved = dashboardReducer(themed, {
+      type: "SAVE_WORKSPACE_AS",
+      id: "ws-2",
+      name: "Modern prep",
+    });
+    expect(saved.workspaces.find((workspace) => workspace.id === "ws-2")?.theme).toBe(
+      "modern",
+    );
+
+    const blank = dashboardReducer(saved, {
+      type: "CREATE_WORKSPACE",
+      id: "ws-3",
+      name: "Blank",
+    });
+    expect(blank.workspaces.find((workspace) => workspace.id === "ws-3")?.theme).toBeUndefined();
+  });
 });
 
 describe("import actions", () => {
