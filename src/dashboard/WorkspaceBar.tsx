@@ -9,6 +9,8 @@ import {
   createId,
   UNTITLED_WORKSPACE_NAME,
 } from "./document";
+import { THEME_OPTIONS, workspaceTheme } from "./themes";
+import type { WorkspaceTheme } from "./types";
 
 type WorkspaceDialogKind = "save" | "rename";
 type WorkspaceDialog = { kind: WorkspaceDialogKind; workspaceId: string };
@@ -21,6 +23,7 @@ export function WorkspaceBar() {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const theme = workspaceTheme(activeWorkspace(document));
 
   const openDialog = (kind: WorkspaceDialogKind) => {
     const workspace = activeWorkspace(document);
@@ -68,6 +71,26 @@ export function WorkspaceBar() {
         {document.workspaces.map((workspace) => (
           <option key={workspace.id} value={workspace.id}>
             {workspace.name}
+          </option>
+        ))}
+      </select>
+      <label className="workspace-bar__label" htmlFor={`${id}-theme`}>
+        Theme
+      </label>
+      <select
+        id={`${id}-theme`}
+        value={theme}
+        onChange={(event) =>
+          dispatch({
+            type: "SET_WORKSPACE_THEME",
+            id: document.activeWorkspaceId,
+            theme: event.target.value as WorkspaceTheme,
+          })
+        }
+      >
+        {THEME_OPTIONS.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
           </option>
         ))}
       </select>

@@ -311,4 +311,43 @@ describe("WorkspaceBar", () => {
     expect(next.workspaces.map((workspace) => workspace.id)).toEqual([second.id]);
     expect(next.activeWorkspaceId).toBe(second.id);
   });
+
+  it("renders theme options and updates the active workspace theme", async () => {
+    const document = documentWithSharedTable();
+    const first = activeWorkspace(document);
+    first.theme = "fantasy";
+    const second = createWorkspace({
+      id: "workspace-2",
+      name: "Combat",
+      theme: "sci-fi",
+    });
+    document.workspaces.push(second);
+    const { readDocument } = renderWithDashboard(<WorkspaceBar />, document);
+    await waitForLoad();
+
+    const themeSelect = screen.getByRole("combobox", { name: "Theme" }) as HTMLSelectElement;
+    expect(
+      within(themeSelect)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Default", "Fantasy", "Sci-fi", "Modern"]);
+    expect(themeSelect.value).toBe("fantasy");
+
+    fireEvent.change(themeSelect, { target: { value: "modern" } });
+    expect(activeWorkspace(readDocument()).theme).toBe("modern");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Workspace" }), {
+      target: { value: second.id },
+    });
+    expect(
+      (screen.getByRole("combobox", { name: "Theme" }) as HTMLSelectElement).value,
+    ).toBe("sci-fi");
+  });
+
+  it("shows Default when the active workspace has no stored theme", async () => {
+    renderWithDashboard(<WorkspaceBar />, createEmptyDocument());
+    await waitForLoad();
+
+    expect(screen.getByRole("combobox", { name: "Theme" })).toHaveValue("default");
+  });
 });

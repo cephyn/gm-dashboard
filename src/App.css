@@ -232,6 +232,13 @@ select {
   width: 100%;
 }
 
+.workspace-bar__label {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
 .workspace-bar__actions {
   display: flex;
   flex-wrap: wrap;
