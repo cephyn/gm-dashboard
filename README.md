@@ -31,6 +31,8 @@ Wolf
 
 `weight` is optional and defaults to `1`.
 
+Use **Download CSV template** in the Random tables panel to get a header-only template named `My Table.csv`. Rename the file to set the table name, then add one entry per row. The panel shows a confirmation when the download starts.
+
 The **Import CSV** button in the Creature library panel imports creatures. The filename without `.csv` becomes the creature library name. The first row is the header. `name` is required. `system`, `tags`, `maxHp`, and `notes` are optional. Every other column becomes a freeform creature field.
 
 ```csv

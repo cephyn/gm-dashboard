@@ -10,6 +10,10 @@ import { activeSession, createRandomTable } from "../../dashboard/document";
 import type { TableImport } from "../../dashboard/reducer";
 import type { RandomTable, RandomTableEntry } from "../../dashboard/types";
 import { parseTableCsv } from "./csvImport";
+import {
+  TABLE_CSV_TEMPLATE_FILENAME,
+  tableCsvTemplateHref,
+} from "./csvTemplate";
 import { TableEditor } from "./TableEditor";
 
 export type TableSidebarPanelProps = {
@@ -152,6 +156,18 @@ export function TableSidebarPanel({ onClose }: TableSidebarPanelProps) {
             setImportErrors([message]);
           }}
         />
+        <a
+          href={tableCsvTemplateHref()}
+          download={TABLE_CSV_TEMPLATE_FILENAME}
+          title="Rename the downloaded file to name the random table."
+          onClick={() =>
+            setImportStatus(
+              "Template download started. Check your Downloads folder for My Table.csv.",
+            )
+          }
+        >
+          Download CSV template
+        </a>
       </div>
       {importErrors.length > 0 && (
         <div className="form-error" role="alert">

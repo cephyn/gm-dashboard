@@ -477,4 +477,41 @@ describe("Random tables", () => {
     expect(activeSession(readDocument()).tableResults).toEqual({});
     expect(screen.getByTestId("table-tile-loot-1")).toBeInTheDocument();
   });
+
+  it("offers a downloadable random table CSV template", async () => {
+    renderWithDashboard(
+      <TableSidebarPanel onClose={() => {}} />,
+      createEmptyDocument(),
+    );
+    await waitForLoad();
+
+    const link = screen.getByRole("link", { name: "Download CSV template" });
+    expect(link).toHaveAttribute("download", "My Table.csv");
+    expect(link).toHaveAttribute(
+      "title",
+      "Rename the downloaded file to name the random table.",
+    );
+    const href = link.getAttribute("href") ?? "";
+    expect(href.startsWith("data:text/csv;charset=utf-8,")).toBe(true);
+    expect(decodeURIComponent(href.slice(href.indexOf(",") + 1))).toBe(
+      "text,weight\n",
+    );
+  });
+
+  it("shows feedback when the random table CSV template download starts", async () => {
+    renderWithDashboard(
+      <TableSidebarPanel onClose={() => {}} />,
+      createEmptyDocument(),
+    );
+    await waitForLoad();
+
+    const link = screen.getByRole("link", { name: "Download CSV template" });
+    link.addEventListener("click", (event) => event.preventDefault(), {
+      once: true,
+    });
+    fireEvent.click(link);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Template download started. Check your Downloads folder for My Table.csv.",
+    );
+  });
 });
