@@ -41,6 +41,13 @@ describe("document factories", () => {
     expect(custom).toEqual({ id: "ws-2", name: "Combat", session });
   });
 
+  it("stores an optional workspace theme only when provided", () => {
+    const plain = createWorkspace({ id: "ws-plain", name: "Plain" });
+    expect("theme" in plain).toBe(false);
+    const fantasy = createWorkspace({ id: "ws-fantasy", name: "Fantasy", theme: "fantasy" });
+    expect(fantasy.theme).toBe("fantasy");
+  });
+
   it("resolves the active workspace and throws when it is unknown", () => {
     const document = createEmptyDocument();
     const other = createWorkspace({ id: "ws-2", name: "Combat" });

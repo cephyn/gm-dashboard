@@ -8,6 +8,7 @@ import type {
   SessionState,
   TimerGroup,
   Workspace,
+  WorkspaceTheme,
 } from "./types";
 
 export const SCHEMA_VERSION = 2 as const;
@@ -49,11 +50,13 @@ export function createEmptySession(): SessionState {
 export function createWorkspace(overrides?: {
   id?: string;
   name?: string;
+  theme?: WorkspaceTheme;
   session?: SessionState;
 }): Workspace {
   return {
     id: overrides?.id ?? createId(),
     name: overrides?.name ?? UNTITLED_WORKSPACE_NAME,
+    ...(overrides?.theme === undefined ? {} : { theme: overrides.theme }),
     session: overrides?.session ?? createEmptySession(),
   };
 }
