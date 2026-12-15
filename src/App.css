@@ -34,24 +34,6 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14171c;
-    --surface: #1d2128;
-    --surface-alt: #252a33;
-    --border: #323842;
-    --text: #e8ebf0;
-    --muted: #9aa3b2;
-    --accent: #5b8cff;
-    --accent-text: #0f1218;
-    --danger: #ff8a80;
-    --danger-bg: #43201f;
-    --flash-bg: #5a4a12;
-    --flash-ring: #f5b800;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-  }
-}
-
 *,
 *::before,
 *::after {
@@ -1035,6 +1017,27 @@ select {
 
 /* Workspace themes */
 
+.shell[data-color-mode="light"] {
+  color-scheme: light;
+}
+
+.shell[data-color-mode="dark"] {
+  color-scheme: dark;
+  --bg: #14171c;
+  --surface: #1d2128;
+  --surface-alt: #252a33;
+  --border: #323842;
+  --text: #e8ebf0;
+  --muted: #9aa3b2;
+  --accent: #5b8cff;
+  --accent-text: #0f1218;
+  --danger: #ff8a80;
+  --danger-bg: #43201f;
+  --flash-bg: #5a4a12;
+  --flash-ring: #f5b800;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
 .shell[data-theme="fantasy"] {
   --bg: #f3e9d2;
   --surface: #fff9ec;
@@ -1095,60 +1098,58 @@ select {
   --font-heading: Inter, "Segoe UI", system-ui, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  .shell[data-theme="fantasy"] {
-    --bg: #1c160f;
-    --surface: #2a2118;
-    --surface-alt: #352a1e;
-    --border: #5b4832;
-    --text: #f1e6cf;
-    --muted: #bcab8e;
-    --accent: #e08a5b;
-    --accent-text: #1a1208;
-    --danger: #ff8a70;
-    --danger-bg: #4a221a;
-    --flash-bg: #5a4512;
-    --flash-ring: #c9963a;
-    --shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-    --radius: 6px;
-    --button-radius: var(--radius);
-  }
+.shell[data-theme="fantasy"][data-color-mode="dark"] {
+  --bg: #1c160f;
+  --surface: #2a2118;
+  --surface-alt: #352a1e;
+  --border: #5b4832;
+  --text: #f1e6cf;
+  --muted: #bcab8e;
+  --accent: #e08a5b;
+  --accent-text: #1a1208;
+  --danger: #ff8a70;
+  --danger-bg: #4a221a;
+  --flash-bg: #5a4512;
+  --flash-ring: #c9963a;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --radius: 6px;
+  --button-radius: var(--radius);
+}
 
-  .shell[data-theme="sci-fi"] {
-    --bg: #061017;
-    --surface: #0c1a24;
-    --surface-alt: #122736;
-    --border: #24485e;
-    --text: #d7f2ff;
-    --muted: #8bb4c8;
-    --accent: #34d5f2;
-    --accent-text: #04141c;
-    --danger: #ff6b81;
-    --danger-bg: #3a1520;
-    --flash-bg: #0f4a5e;
-    --flash-ring: #34d5f2;
-    --shadow: 0 0 14px rgba(52, 213, 242, 0.14);
-    --radius: 2px;
-    --button-radius: var(--radius);
-  }
+.shell[data-theme="sci-fi"][data-color-mode="dark"] {
+  --bg: #061017;
+  --surface: #0c1a24;
+  --surface-alt: #122736;
+  --border: #24485e;
+  --text: #d7f2ff;
+  --muted: #8bb4c8;
+  --accent: #34d5f2;
+  --accent-text: #04141c;
+  --danger: #ff6b81;
+  --danger-bg: #3a1520;
+  --flash-bg: #0f4a5e;
+  --flash-ring: #34d5f2;
+  --shadow: 0 0 14px rgba(52, 213, 242, 0.14);
+  --radius: 2px;
+  --button-radius: var(--radius);
+}
 
-  .shell[data-theme="modern"] {
-    --bg: #141413;
-    --surface: #1d1d1b;
-    --surface-alt: #262523;
-    --border: #3a3835;
-    --text: #f0eee9;
-    --muted: #aaa59d;
-    --accent: #fb923c;
-    --accent-text: #1f1206;
-    --danger: #ff8a80;
-    --danger-bg: #43201f;
-    --flash-bg: #4b3b12;
-    --flash-ring: #f59e0b;
-    --shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
-    --radius: 4px;
-    --button-radius: 999px;
-  }
+.shell[data-theme="modern"][data-color-mode="dark"] {
+  --bg: #141413;
+  --surface: #1d1d1b;
+  --surface-alt: #262523;
+  --border: #3a3835;
+  --text: #f0eee9;
+  --muted: #aaa59d;
+  --accent: #fb923c;
+  --accent-text: #1f1206;
+  --danger: #ff8a80;
+  --danger-bg: #43201f;
+  --flash-bg: #4b3b12;
+  --flash-ring: #f59e0b;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --radius: 4px;
+  --button-radius: 999px;
 }
 
 .shell[data-theme="fantasy"] .zone--main,

@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { installMatchMedia } from "../test/matchMedia";
 import { renderWithDashboard } from "../test/renderWithDashboard";
 import { DashboardProvider } from "./DashboardContext";
 import { DashboardShell } from "./DashboardShell";
@@ -597,6 +598,74 @@ describe("DashboardShell", () => {
       });
     } finally {
       rectSpy.mockRestore();
+    }
+  });
+
+  it("applies workspace color mode and updates it on pill and workspace changes", async () => {
+    const initial = createEmptyDocument();
+    const firstId = activeWorkspace(initial).id;
+    activeWorkspace(initial).colorMode = "dark";
+    const second = createWorkspace({ id: "ws-2", name: "Day", colorMode: "light" });
+    initial.workspaces.push(second);
+    const { readDocument } = renderWithDashboard(<DashboardShell />, initial);
+    await screen.findByLabelText(SEARCH_LABEL);
+
+    const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+    expect(shell).toHaveAttribute("data-color-mode", "dark");
+
+    fireEvent.click(screen.getByRole("switch", { name: "Dark mode" }));
+    expect(shell).toHaveAttribute("data-color-mode", "light");
+    expect(activeWorkspace(readDocument()).colorMode).toBe("light");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Workspace" }), {
+      target: { value: second.id },
+    });
+    expect(shell).toHaveAttribute("data-color-mode", "light");
+
+    fireEvent.click(screen.getByRole("switch", { name: "Dark mode" }));
+    expect(shell).toHaveAttribute("data-color-mode", "dark");
+    expect(activeWorkspace(readDocument()).colorMode).toBe("dark");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Theme" }), {
+      target: { value: "fantasy" },
+    });
+    expect(shell).toHaveAttribute("data-color-mode", "dark");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Workspace" }), {
+      target: { value: firstId },
+    });
+    expect(shell).toHaveAttribute("data-color-mode", "light");
+  });
+
+  it("follows the system mode for a workspace without a stored mode", async () => {
+    const media = installMatchMedia(true);
+    try {
+      const { readDocument } = renderWithDashboard(<DashboardShell />, createEmptyDocument());
+      await screen.findByLabelText(SEARCH_LABEL);
+      const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+      const modeSwitch = screen.getByRole("switch", { name: "Dark mode" });
+      expect(shell).toHaveAttribute("data-color-mode", "dark");
+      expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+
+      act(() => media.setDark(false));
+      expect(shell).toHaveAttribute("data-color-mode", "light");
+      expect(modeSwitch).toHaveAttribute("aria-checked", "false");
+
+      act(() => media.setDark(true));
+      expect(shell).toHaveAttribute("data-color-mode", "dark");
+      expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+
+      fireEvent.click(modeSwitch);
+      expect(shell).toHaveAttribute("data-color-mode", "light");
+      expect(modeSwitch).toHaveAttribute("aria-checked", "false");
+      expect(activeWorkspace(readDocument()).colorMode).toBe("light");
+
+      act(() => media.setDark(false));
+      act(() => media.setDark(true));
+      expect(shell).toHaveAttribute("data-color-mode", "light");
+      expect(modeSwitch).toHaveAttribute("aria-checked", "false");
+    } finally {
+      media.restore();
     }
   });
 });

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { useDashboard } from "./DashboardContext";
+import { useSystemColorMode, workspaceColorMode } from "./colorMode";
 import { activeSession, activeWorkspace } from "./document";
 import { FEATURE_REGISTRY, type ZoneId } from "./featureRegistry";
 import { PanelResizer } from "./PanelResizer";
@@ -46,8 +47,11 @@ export function DashboardShell() {
     drawerHeight: number;
   } | null>(null);
 
+  const systemColorMode = useSystemColorMode();
   const session = activeSession(document);
-  const theme = workspaceTheme(activeWorkspace(document));
+  const workspace = activeWorkspace(document);
+  const theme = workspaceTheme(workspace);
+  const colorMode = workspaceColorMode(workspace, systemColorMode);
   const panelSizes = session.panelSizes ?? {};
   const hasOpenCreature = session.openCreatureIds.some((creatureId) =>
     document.library.creatures.some((creature) => creature.id === creatureId),
@@ -140,7 +144,13 @@ export function DashboardShell() {
       : undefined;
 
   return (
-    <div className="shell" data-theme={theme} style={shellStyle} ref={shellRef}>
+    <div
+      className="shell"
+      data-theme={theme}
+      data-color-mode={colorMode}
+      style={shellStyle}
+      ref={shellRef}
+    >
       <Sidebar />
       <PanelResizer
         label="Resize sidebar"
