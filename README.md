@@ -12,6 +12,7 @@ GM Dashboard is a desktop tool for tabletop game masters. It runs on Tauri v2, R
 - **Sidebar and Search**: Open each feature from the sidebar. Search timers, trackers, tables, and creatures from one query.
 - **Resizable Layout**: Drag panel dividers or use arrow keys to resize the sidebar, timer panel, health panel, and creature drawer. Panel sizes are saved with the app data.
 - **Workspaces**: Keep separate named workspaces and switch them from the sidebar. Each workspace has its own timers, trackers, active tables, and creature tabs. The random table and creature library is shared.
+- **Workspace Themes**: Give each workspace a genre look: Default, Fantasy, Sci-fi, or Modern. Each theme has light and dark variants that follow the system color mode. The theme is saved with the workspace.
 - **Local Persistence**: The app saves its document as JSON in the app data directory.
 
 ## CSV Import
