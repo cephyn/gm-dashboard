@@ -89,6 +89,8 @@ npm run tauri build
 
 GitHub Actions builds and packages the app on Windows, Linux, and macOS. The workflow runs on pushes to `main`, on pull requests, and on manual dispatch. Download the installers from the **Artifacts** section of the workflow run.
 
+Push a version tag such as `v0.1.0` to create a draft GitHub Release with the installers attached. Review and publish the draft to share it. Keep the tag equal to the version in `package.json` and `src-tauri/tauri.conf.json`.
+
 ## App Data
 
 The app saves its data to `app-data.json` in the Tauri app data directory. On Windows, the default path is `%APPDATA%\com.gm.dashboard\app-data.json`.
