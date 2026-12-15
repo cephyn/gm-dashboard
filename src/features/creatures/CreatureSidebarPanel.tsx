@@ -1,5 +1,16 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Download,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { IconButton } from "../../components/IconButton";
 import { CsvImportButton, type CsvFileInput } from "../../components/CsvImportButton";
 import {
   ImportConflictDialog,
@@ -77,6 +88,22 @@ export function CreatureSidebarPanel({ onClose }: CreatureSidebarPanelProps) {
   const [importStatus, setImportStatus] = useState("");
   const [pendingImport, setPendingImport] =
     useState<PendingCreatureImport | null>(null);
+  const groupIdPrefix = useId();
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(
+    () => new Set(),
+  );
+
+  const toggleGroup = (label: string) => {
+    setCollapsedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(label)) {
+        next.delete(label);
+      } else {
+        next.add(label);
+      }
+      return next;
+    });
+  };
 
   const handleConfirmDelete = () => {
     if (pendingDelete === null) return;
@@ -185,34 +212,36 @@ export function CreatureSidebarPanel({ onClose }: CreatureSidebarPanelProps) {
     dispatchImport(files, choices);
   };
 
-  const renderCreatureItems = (items: Creature[]) => (
-    <ul className="creature-list">
+  const renderCreatureItems = (
+    items: Creature[],
+    options?: { id?: string; hidden?: boolean },
+  ) => (
+    <ul
+      id={options?.id}
+      hidden={options?.hidden}
+      className="creature-list"
+    >
       {items.map((creature) => (
         <li key={creature.id} className="creature-list-item">
           <span className="creature-list-item__name">{creature.name}</span>
-          <button
-            type="button"
-            aria-label={`Open ${creature.name} stat block`}
+          <IconButton
+            label={`Open ${creature.name} stat block`}
+            icon={BookOpen}
             onClick={() =>
               dispatch({ type: "OPEN_CREATURE_TAB", creatureId: creature.id })
             }
-          >
-            Open
-          </button>
-          <button
-            type="button"
-            aria-label={`Edit ${creature.name}`}
+          />
+          <IconButton
+            label={`Edit ${creature.name}`}
+            icon={Pencil}
             onClick={() => setEditor({ creature })}
-          >
-            Edit
-          </button>
-          <button
-            type="button"
-            aria-label={`Delete ${creature.name}`}
+          />
+          <IconButton
+            label={`Delete ${creature.name}`}
+            icon={Trash2}
+            tone="danger"
             onClick={() => setPendingDelete(creature)}
-          >
-            Delete
-          </button>
+          />
         </li>
       ))}
     </ul>
@@ -222,14 +251,14 @@ export function CreatureSidebarPanel({ onClose }: CreatureSidebarPanelProps) {
     <div className="sidebar-panel">
       <header className="sidebar-panel__header">
         <h3>Creature library</h3>
-        <button type="button" onClick={onClose}>
-          Close panel
-        </button>
+        <IconButton label="Close panel" icon={X} onClick={onClose} />
       </header>
       <div className="sidebar-panel__actions">
-        <button type="button" onClick={() => setEditor({})}>
-          New creature
-        </button>
+        <IconButton
+          label="New creature"
+          icon={Plus}
+          onClick={() => setEditor({})}
+        />
         <CsvImportButton
           inputLabel="Import creatures CSV file"
           onFiles={handleImportFiles}
@@ -241,6 +270,8 @@ export function CreatureSidebarPanel({ onClose }: CreatureSidebarPanelProps) {
         <a
           href={creatureCsvTemplateHref()}
           download={CREATURE_CSV_TEMPLATE_FILENAME}
+          className="icon-button"
+          aria-label="Download CSV template"
           title="Rename the downloaded file to name the creature library."
           onClick={() =>
             setImportStatus(
@@ -248,7 +279,7 @@ export function CreatureSidebarPanel({ onClose }: CreatureSidebarPanelProps) {
             )
           }
         >
-          Download CSV template
+          <Download size={16} strokeWidth={2} aria-hidden="true" />
         </a>
       </div>
       {importErrors.length > 0 && (
@@ -269,18 +300,38 @@ export function CreatureSidebarPanel({ onClose }: CreatureSidebarPanelProps) {
         renderCreatureItems(creatures)
       ) : (
         <div className="creature-groups">
-          {groups.map((group) => (
-            <section
-              key={group.label}
-              className="creature-group"
-              aria-label={`${group.label} creatures`}
-            >
-              <h4 className="creature-group__heading">
-                {`${group.label} (${group.creatures.length})`}
-              </h4>
-              {renderCreatureItems(group.creatures)}
-            </section>
-          ))}
+          {groups.map((group, index) => {
+            const isExpanded = !collapsedGroups.has(group.label);
+            const listId = `${groupIdPrefix}-group-${index}`;
+            return (
+              <section
+                key={group.label}
+                className="creature-group"
+                aria-label={`${group.label} creatures`}
+              >
+                <header className="creature-group__header">
+                  <IconButton
+                    label={
+                      isExpanded
+                        ? `Collapse ${group.label}`
+                        : `Expand ${group.label}`
+                    }
+                    icon={isExpanded ? ChevronDown : ChevronRight}
+                    aria-expanded={isExpanded}
+                    aria-controls={listId}
+                    onClick={() => toggleGroup(group.label)}
+                  />
+                  <h4 className="creature-group__heading">
+                    {`${group.label} (${group.creatures.length})`}
+                  </h4>
+                </header>
+                {renderCreatureItems(group.creatures, {
+                  id: listId,
+                  hidden: !isExpanded,
+                })}
+              </section>
+            );
+          })}
         </div>
       )}
       {editor !== null && (

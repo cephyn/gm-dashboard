@@ -35,6 +35,18 @@ function documentWithSharedTable(): AppDocument {
 }
 
 describe("WorkspaceBar", () => {
+  it("renders workspace actions as icon-only buttons with tooltips", async () => {
+    renderWithDashboard(<WorkspaceBar />, createEmptyDocument());
+    await waitForLoad();
+
+    for (const name of ["New blank", "Save as…", "Rename", "Delete"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveAttribute("title", name);
+      expect(button).toHaveTextContent("");
+      expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    }
+  });
+
   it("renders workspace names and switches on select change", async () => {
     const document = documentWithSharedTable();
     const first = activeWorkspace(document);

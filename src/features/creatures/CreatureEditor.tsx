@@ -1,4 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { IconButton } from "../../components/IconButton";
 import { Modal } from "../../components/Modal";
 import { createCreature, createId } from "../../dashboard/document";
 import { useDashboard } from "../../dashboard/DashboardContext";
@@ -255,15 +257,16 @@ export function CreatureEditor({ creature, onClose }: CreatureEditorProps) {
                   }
                 />
               </div>
-              <button type="button" onClick={() => removeField(index)}>
-                Remove field
-              </button>
+              <IconButton
+                label="Remove field"
+                icon={Trash2}
+                tone="danger"
+                onClick={() => removeField(index)}
+              />
             </div>
           ))}
         </div>
-        <button type="button" onClick={addField}>
-          Add field
-        </button>
+        <IconButton label="Add field" icon={Plus} onClick={addField} />
         <div className="form-field">
           <label htmlFor={`${id}-notes`}>Notes</label>
           <textarea

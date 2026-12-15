@@ -60,7 +60,7 @@ describe("durationFromParts", () => {
 });
 
 describe("ADJUST_STEP_MS", () => {
-  it("is ten seconds", () => {
-    expect(ADJUST_STEP_MS).toBe(10_000);
+  it("is one minute", () => {
+    expect(ADJUST_STEP_MS).toBe(60_000);
   });
 });

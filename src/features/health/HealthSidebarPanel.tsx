@@ -1,4 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
+import { X } from "lucide-react";
+import { IconButton } from "../../components/IconButton";
 import { createTracker } from "../../dashboard/document";
 import { useDashboard } from "../../dashboard/DashboardContext";
 
@@ -44,9 +46,7 @@ export function HealthSidebarPanel({ onClose }: HealthSidebarPanelProps) {
     <div className="sidebar-panel">
       <header className="sidebar-panel__header">
         <h3>Health tracker</h3>
-        <button type="button" onClick={onClose}>
-          Close panel
-        </button>
+        <IconButton label="Close panel" icon={X} onClick={onClose} />
       </header>
       <form className="health-form" onSubmit={handleSubmit} noValidate>
         {error !== null && (

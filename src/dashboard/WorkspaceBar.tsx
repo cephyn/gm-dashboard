@@ -1,5 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
+import { FilePlus, Pencil, Save, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import { IconButton } from "../components/IconButton";
 import { Modal } from "../components/Modal";
 import { useDashboard } from "./DashboardContext";
 import {
@@ -70,8 +72,9 @@ export function WorkspaceBar() {
         ))}
       </select>
       <div className="workspace-bar__actions">
-        <button
-          type="button"
+        <IconButton
+          label="New blank"
+          icon={FilePlus}
           onClick={() =>
             dispatch({
               type: "CREATE_WORKSPACE",
@@ -79,25 +82,27 @@ export function WorkspaceBar() {
               name: UNTITLED_WORKSPACE_NAME,
             })
           }
-        >
-          New blank
-        </button>
-        <button type="button" onClick={() => openDialog("save")}>
-          Save as…
-        </button>
-        <button type="button" onClick={() => openDialog("rename")}>
-          Rename
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          label="Save as…"
+          icon={Save}
+          onClick={() => openDialog("save")}
+        />
+        <IconButton
+          label="Rename"
+          icon={Pencil}
+          onClick={() => openDialog("rename")}
+        />
+        <IconButton
+          label="Delete"
+          icon={Trash2}
+          tone="danger"
           disabled={document.workspaces.length === 1}
           onClick={() => {
             const workspace = activeWorkspace(document);
             setDeleteTarget({ id: workspace.id, name: workspace.name });
           }}
-        >
-          Delete
-        </button>
+        />
       </div>
       {dialog !== null && (
         <Modal

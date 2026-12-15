@@ -62,7 +62,7 @@ export type DashboardAction =
   | { type: "START_TIMER"; id: string; now: number }
   | { type: "PAUSE_TIMER"; id: string; now: number }
   | { type: "RESET_TIMER"; id: string }
-  | { type: "ADJUST_TIMER"; id: string; deltaMs: number }
+  | { type: "ADJUST_TIMER"; id: string; deltaMs: number; now: number }
   | { type: "ADJUST_INCREMENTAL_TIMER"; id: string; delta: -1 | 1 }
   | { type: "ADJUST_TIMER_GROUP"; groupId: string; delta: -1 | 1 }
   | { type: "TOGGLE_TIMER_MUTED"; id: string }
@@ -642,13 +642,24 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
       return updateActiveSession(state, (session) =>
         updateTimer(session, action.id, (timer) => {
           if (timer.type === "incremental") return timer;
-          if (timer.status !== "idle" && timer.status !== "paused") return timer;
+          if (timer.status === "finished") return timer;
+          const currentRemaining =
+            timer.status === "running" && timer.endsAt !== undefined
+              ? Math.max(0, timer.endsAt - action.now)
+              : Math.max(0, timer.remainingMs);
           const remaining = Math.min(
             timer.durationMs,
-            Math.max(0, timer.remainingMs + action.deltaMs),
+            Math.max(0, currentRemaining + action.deltaMs),
           );
           if (remaining <= 0) {
             return { ...timer, remainingMs: 0, status: "finished", endsAt: undefined };
+          }
+          if (timer.status === "running") {
+            return {
+              ...timer,
+              remainingMs: remaining,
+              endsAt: action.now + remaining,
+            };
           }
           return { ...timer, remainingMs: remaining, endsAt: undefined };
         }),

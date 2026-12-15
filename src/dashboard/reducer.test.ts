@@ -492,7 +492,7 @@ describe("timers", () => {
       type: "START_TIMER", id: "counter", now: 0,
     })).toBe(state);
     expect(dashboardReducer(state, {
-      type: "ADJUST_TIMER", id: "counter", deltaMs: 10000,
+      type: "ADJUST_TIMER", id: "counter", deltaMs: 10000, now: 0,
     })).toBe(state);
     const maxState = makeState({ timers: [{ ...timer, value: Number.MAX_SAFE_INTEGER }] });
     expect(dashboardReducer(maxState, {
@@ -623,7 +623,7 @@ describe("timers", () => {
     expect(dashboardReducer(state, { type: "RESET_TIMER", id: "missing" })).toBe(state);
   });
 
-  it("adjusts idle and paused timers within bounds and ignores running or finished ones", () => {
+  it("adjusts idle, paused, and running timers within bounds and ignores finished ones", () => {
     const paused = makeTimer("tm1", {
       durationMs: 60_000,
       remainingMs: 30_000,
@@ -631,13 +631,19 @@ describe("timers", () => {
     });
     const state = makeState({ timers: [paused] });
 
-    const added = dashboardReducer(state, { type: "ADJUST_TIMER", id: "tm1", deltaMs: 20_000 });
+    const added = dashboardReducer(state, {
+      type: "ADJUST_TIMER", id: "tm1", deltaMs: 20_000, now: 0,
+    });
     expect(activeSession(added).timers[0]).toMatchObject({ remainingMs: 50_000, status: "paused" });
 
-    const maxed = dashboardReducer(state, { type: "ADJUST_TIMER", id: "tm1", deltaMs: 90_000 });
+    const maxed = dashboardReducer(state, {
+      type: "ADJUST_TIMER", id: "tm1", deltaMs: 90_000, now: 0,
+    });
     expect(activeSession(maxed).timers[0]).toMatchObject({ remainingMs: 60_000, status: "paused" });
 
-    const finished = dashboardReducer(state, { type: "ADJUST_TIMER", id: "tm1", deltaMs: -60_000 });
+    const finished = dashboardReducer(state, {
+      type: "ADJUST_TIMER", id: "tm1", deltaMs: -60_000, now: 0,
+    });
     expect(activeSession(finished).timers[0]).toMatchObject({
       remainingMs: 0,
       status: "finished",
@@ -654,6 +660,7 @@ describe("timers", () => {
       type: "ADJUST_TIMER",
       id: "tm2",
       deltaMs: -10_000,
+      now: 0,
     });
     expect(activeSession(idleAdjusted).timers[0]).toMatchObject({ remainingMs: 50_000, status: "idle" });
 
@@ -664,9 +671,39 @@ describe("timers", () => {
       endsAt: 50_000,
     });
     const runningState = makeState({ timers: [running] });
-    expect(
-      dashboardReducer(runningState, { type: "ADJUST_TIMER", id: "tm3", deltaMs: 10_000 }),
-    ).toBe(runningState);
+    const runningAdjusted = dashboardReducer(runningState, {
+      type: "ADJUST_TIMER",
+      id: "tm3",
+      deltaMs: 10_000,
+      now: 40_000,
+    });
+    expect(activeSession(runningAdjusted).timers[0]).toMatchObject({
+      status: "running",
+      remainingMs: 20_000,
+      endsAt: 60_000,
+    });
+    const runningCapped = dashboardReducer(runningState, {
+      type: "ADJUST_TIMER",
+      id: "tm3",
+      deltaMs: 90_000,
+      now: 40_000,
+    });
+    expect(activeSession(runningCapped).timers[0]).toMatchObject({
+      status: "running",
+      remainingMs: 60_000,
+      endsAt: 100_000,
+    });
+    const runningFinished = dashboardReducer(runningState, {
+      type: "ADJUST_TIMER",
+      id: "tm3",
+      deltaMs: -10_000,
+      now: 40_000,
+    });
+    expect(activeSession(runningFinished).timers[0]).toMatchObject({
+      status: "finished",
+      remainingMs: 0,
+      endsAt: undefined,
+    });
 
     const finishedTimer = makeTimer("tm4", {
       durationMs: 60_000,
@@ -675,13 +712,17 @@ describe("timers", () => {
     });
     const finishedState = makeState({ timers: [finishedTimer] });
     expect(
-      dashboardReducer(finishedState, { type: "ADJUST_TIMER", id: "tm4", deltaMs: 10_000 }),
+      dashboardReducer(finishedState, {
+        type: "ADJUST_TIMER", id: "tm4", deltaMs: 10_000, now: 0,
+      }),
     ).toBe(finishedState);
 
-    expect(dashboardReducer(state, { type: "ADJUST_TIMER", id: "missing", deltaMs: -1 })).toBe(
-      state,
-    );
-    expect(dashboardReducer(state, { type: "ADJUST_TIMER", id: "tm1", deltaMs: 0 })).toBe(state);
+    expect(
+      dashboardReducer(state, { type: "ADJUST_TIMER", id: "missing", deltaMs: -1, now: 0 }),
+    ).toBe(state);
+    expect(
+      dashboardReducer(state, { type: "ADJUST_TIMER", id: "tm1", deltaMs: 0, now: 0 }),
+    ).toBe(state);
   });
 
   it("ticks only timers that have ended and preserves state when nothing ends", () => {

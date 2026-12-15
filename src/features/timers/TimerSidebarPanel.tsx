@@ -1,4 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
+import { X } from "lucide-react";
+import { IconButton } from "../../components/IconButton";
 import { activeSession, createIncrementalTimer, createTimer } from "../../dashboard/document";
 import { useDashboard } from "../../dashboard/DashboardContext";
 import { durationFromParts, parseInitialValue } from "../../dashboard/timerMath";
@@ -73,9 +75,7 @@ export function TimerSidebarPanel({ onClose }: TimerSidebarPanelProps) {
     <div className="sidebar-panel">
       <header className="sidebar-panel__header">
         <h3>Timer</h3>
-        <button type="button" onClick={onClose}>
-          Close panel
-        </button>
+        <IconButton label="Close panel" icon={X} onClick={onClose} />
       </header>
       <form className="timer-form" onSubmit={handleSubmit} noValidate>
         {error !== null && (
