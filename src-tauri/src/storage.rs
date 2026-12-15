@@ -24,6 +24,8 @@ pub struct Workspace {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<WorkspaceTheme>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_mode: Option<WorkspaceColorMode>,
     pub session: Session,
 }
 
@@ -37,6 +39,14 @@ pub enum WorkspaceTheme {
     SciFi,
     #[serde(rename = "modern")]
     Modern,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum WorkspaceColorMode {
+    #[serde(rename = "light")]
+    Light,
+    #[serde(rename = "dark")]
+    Dark,
 }
 
 #[derive(Deserialize)]
@@ -259,6 +269,7 @@ fn migrate_v1(document: V1AppDocument) -> AppDocument {
             id: DEFAULT_WORKSPACE_ID.to_string(),
             name: DEFAULT_WORKSPACE_NAME.to_string(),
             theme: None,
+            color_mode: None,
             session: document.session,
         }],
         active_workspace_id: DEFAULT_WORKSPACE_ID.to_string(),
@@ -426,6 +437,7 @@ mod tests {
                 id: "default".to_string(),
                 name: "Default".to_string(),
                 theme: None,
+                color_mode: None,
                 session: Session {
                     timers: vec![Timer {
                         id: "timer-1".to_string(),
@@ -691,6 +703,7 @@ mod tests {
                 assert_eq!(document.workspaces[0].id, "default");
                 assert_eq!(document.workspaces[0].name, "Default");
                 assert_eq!(document.workspaces[0].theme, None);
+                assert_eq!(document.workspaces[0].color_mode, None);
                 let session = &document.workspaces[0].session;
                 assert_eq!(document.library.creatures[0].system, None);
                 assert_eq!(document.library.creatures[0].max_hp, None);
@@ -816,6 +829,7 @@ mod tests {
         assert_eq!(document.workspaces[0].id, "default");
         assert_eq!(document.workspaces[0].name, "Default");
         assert_eq!(document.workspaces[0].theme, None);
+        assert_eq!(document.workspaces[0].color_mode, None);
         assert_eq!(
             document.workspaces[0].session,
             Session {
@@ -983,6 +997,51 @@ mod tests {
         let path = dir.join("app-data.json");
         let mut value = serde_json::to_value(sample_document()).unwrap();
         value["workspaces"][0]["theme"] = serde_json::json!("horror");
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        let outcome = load_from_path(&path);
+        assert!(matches!(outcome, LoadOutcome::Error { .. }));
+        assert!(!path.exists());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn workspace_color_mode_round_trips_and_is_omitted_when_none() {
+        let mut doc = sample_document();
+        doc.workspaces[0].color_mode = Some(WorkspaceColorMode::Dark);
+        let value = serde_json::to_value(&doc).unwrap();
+        assert_eq!(value["workspaces"][0]["colorMode"], "dark");
+        let round_trip: AppDocument = serde_json::from_value(value).unwrap();
+        assert_eq!(
+            round_trip.workspaces[0].color_mode,
+            Some(WorkspaceColorMode::Dark)
+        );
+
+        doc.workspaces[0].color_mode = None;
+        let value = serde_json::to_value(&doc).unwrap();
+        assert!(value["workspaces"][0].get("colorMode").is_none());
+        let round_trip: AppDocument = serde_json::from_value(value).unwrap();
+        assert_eq!(round_trip.workspaces[0].color_mode, None);
+    }
+
+    #[test]
+    fn workspace_color_mode_deserializes_all_known_values() {
+        for (label, mode) in [
+            ("light", WorkspaceColorMode::Light),
+            ("dark", WorkspaceColorMode::Dark),
+        ] {
+            let mut value = serde_json::to_value(sample_document()).unwrap();
+            value["workspaces"][0]["colorMode"] = serde_json::json!(label);
+            let doc: AppDocument = serde_json::from_value(value).unwrap();
+            assert_eq!(doc.workspaces[0].color_mode, Some(mode));
+        }
+    }
+
+    #[test]
+    fn invalid_workspace_color_mode_is_backed_up_and_errors() {
+        let dir = test_dir("invalid-color-mode");
+        let path = dir.join("app-data.json");
+        let mut value = serde_json::to_value(sample_document()).unwrap();
+        value["workspaces"][0]["colorMode"] = serde_json::json!("sepia");
         std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
         let outcome = load_from_path(&path);
         assert!(matches!(outcome, LoadOutcome::Error { .. }));
