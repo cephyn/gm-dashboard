@@ -1,15 +1,18 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { installMatchMedia } from "../test/matchMedia";
 import { renderWithDashboard } from "../test/renderWithDashboard";
 import { DashboardProvider } from "./DashboardContext";
 import { DashboardShell } from "./DashboardShell";
 import {
   activeSession,
+  activeWorkspace,
   createCreature,
   createEmptyDocument,
   createRandomTable,
   createTimer,
   createTracker,
+  createWorkspace,
 } from "./document";
 import { FEATURE_REGISTRY, getFeature, type FeatureId } from "./featureRegistry";
 import type { LoadResult, StorageAdapter } from "./storage";
@@ -498,6 +501,172 @@ describe("DashboardShell", () => {
     expect(
       within(sidebar).getByRole("button", { name: "Add timer" }),
     ).toBeInTheDocument();
+  });
+
+  it("applies the active workspace theme and updates it on select and workspace changes", async () => {
+    const initial = createEmptyDocument();
+    const first = activeWorkspace(initial);
+    first.theme = "fantasy";
+    const second = createWorkspace({ id: "ws-2", name: "Sci-fi", theme: "sci-fi" });
+    initial.workspaces.push(second);
+    renderWithDashboard(<DashboardShell />, initial);
+    await screen.findByLabelText(SEARCH_LABEL);
+
+    const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+    expect(shell).toHaveAttribute("data-theme", "fantasy");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Theme" }), {
+      target: { value: "modern" },
+    });
+    expect(shell).toHaveAttribute("data-theme", "modern");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Workspace" }), {
+      target: { value: second.id },
+    });
+    expect(shell).toHaveAttribute("data-theme", "sci-fi");
+  });
+
+  it("uses Default for a workspace with no stored or unknown theme", async () => {
+    const first = createEmptyDocument();
+    renderWithDashboard(<DashboardShell />, first);
+    await screen.findByLabelText(SEARCH_LABEL);
+    const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+    expect(shell).toHaveAttribute("data-theme", "default");
+    cleanup();
+
+    const second = createEmptyDocument();
+    activeWorkspace(second).theme = "horror" as never;
+    renderWithDashboard(<DashboardShell />, second);
+    await screen.findByLabelText(SEARCH_LABEL);
+    expect(document.querySelector(".shell")).toHaveAttribute("data-theme", "default");
+  });
+
+  it("keeps auto-sized panel heights when the theme changes", async () => {
+    const initial = createEmptyDocument();
+    activeSession(initial).timers = [createTimer({ id: "timer-1", name: "Round Timer" })];
+    initial.library.creatures = [createCreature({ id: "goblin-1", name: "Goblin" })];
+    activeSession(initial).openCreatureIds = ["goblin-1"];
+    activeSession(initial).activeCreatureTabId = "goblin-1";
+    activeSession(initial).statBlockDrawerExpanded = true;
+    const makeRect = (height: number): DOMRect =>
+      ({
+        x: 0,
+        y: 0,
+        width: 0,
+        height,
+        top: 0,
+        right: 0,
+        bottom: height,
+        left: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const rectSpy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const element = this as HTMLElement;
+        const theme = document.querySelector(".shell")?.getAttribute("data-theme") ?? "default";
+        if (element.classList.contains("zone--top")) {
+          const fixed = Number.parseFloat(element.style.height);
+          return makeRect(Number.isFinite(fixed) ? fixed : theme === "default" ? 118 : 193);
+        }
+        if (element.classList.contains("zone--drawer")) {
+          const fixed = Number.parseFloat(element.style.height);
+          return makeRect(Number.isFinite(fixed) ? fixed : theme === "default" ? 160 : 220);
+        }
+        return makeRect(0);
+      });
+
+    try {
+      const { readDocument } = renderWithDashboard(<DashboardShell />, initial);
+      await screen.findByLabelText(SEARCH_LABEL);
+      const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+      const top = document.querySelector<HTMLElement>(".zone--top") as HTMLElement;
+      const drawer = document.querySelector<HTMLElement>(".zone--drawer") as HTMLElement;
+      expect(top.style.height).toBe("");
+      expect(drawer.style.height).toBe("");
+
+      fireEvent.change(screen.getByRole("combobox", { name: "Theme" }), {
+        target: { value: "sci-fi" },
+      });
+
+      expect(shell).toHaveAttribute("data-theme", "sci-fi");
+      expect(top.style.height).toBe("118px");
+      expect(drawer.style.height).toBe("160px");
+      expect(activeSession(readDocument()).panelSizes).toEqual({
+        topHeight: 118,
+        drawerHeight: 160,
+      });
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+
+  it("applies workspace color mode and updates it on pill and workspace changes", async () => {
+    const initial = createEmptyDocument();
+    const firstId = activeWorkspace(initial).id;
+    activeWorkspace(initial).colorMode = "dark";
+    const second = createWorkspace({ id: "ws-2", name: "Day", colorMode: "light" });
+    initial.workspaces.push(second);
+    const { readDocument } = renderWithDashboard(<DashboardShell />, initial);
+    await screen.findByLabelText(SEARCH_LABEL);
+
+    const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+    expect(shell).toHaveAttribute("data-color-mode", "dark");
+
+    fireEvent.click(screen.getByRole("switch", { name: "Dark mode" }));
+    expect(shell).toHaveAttribute("data-color-mode", "light");
+    expect(activeWorkspace(readDocument()).colorMode).toBe("light");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Workspace" }), {
+      target: { value: second.id },
+    });
+    expect(shell).toHaveAttribute("data-color-mode", "light");
+
+    fireEvent.click(screen.getByRole("switch", { name: "Dark mode" }));
+    expect(shell).toHaveAttribute("data-color-mode", "dark");
+    expect(activeWorkspace(readDocument()).colorMode).toBe("dark");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Theme" }), {
+      target: { value: "fantasy" },
+    });
+    expect(shell).toHaveAttribute("data-color-mode", "dark");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Workspace" }), {
+      target: { value: firstId },
+    });
+    expect(shell).toHaveAttribute("data-color-mode", "light");
+  });
+
+  it("follows the system mode for a workspace without a stored mode", async () => {
+    const media = installMatchMedia(true);
+    try {
+      const { readDocument } = renderWithDashboard(<DashboardShell />, createEmptyDocument());
+      await screen.findByLabelText(SEARCH_LABEL);
+      const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+      const modeSwitch = screen.getByRole("switch", { name: "Dark mode" });
+      expect(shell).toHaveAttribute("data-color-mode", "dark");
+      expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+
+      act(() => media.setDark(false));
+      expect(shell).toHaveAttribute("data-color-mode", "light");
+      expect(modeSwitch).toHaveAttribute("aria-checked", "false");
+
+      act(() => media.setDark(true));
+      expect(shell).toHaveAttribute("data-color-mode", "dark");
+      expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+
+      fireEvent.click(modeSwitch);
+      expect(shell).toHaveAttribute("data-color-mode", "light");
+      expect(modeSwitch).toHaveAttribute("aria-checked", "false");
+      expect(activeWorkspace(readDocument()).colorMode).toBe("light");
+
+      act(() => media.setDark(false));
+      act(() => media.setDark(true));
+      expect(shell).toHaveAttribute("data-color-mode", "light");
+      expect(modeSwitch).toHaveAttribute("aria-checked", "false");
+    } finally {
+      media.restore();
+    }
   });
 });
 

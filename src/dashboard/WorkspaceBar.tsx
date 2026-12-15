@@ -1,14 +1,17 @@
 import { useId, useState, type FormEvent } from "react";
-import { FilePlus, Pencil, Save, Trash2 } from "lucide-react";
+import { FilePlus, Moon, Pencil, Save, Sun, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { IconButton } from "../components/IconButton";
 import { Modal } from "../components/Modal";
 import { useDashboard } from "./DashboardContext";
+import { useSystemColorMode, workspaceColorMode } from "./colorMode";
 import {
   activeWorkspace,
   createId,
   UNTITLED_WORKSPACE_NAME,
 } from "./document";
+import { THEME_OPTIONS, workspaceTheme } from "./themes";
+import type { WorkspaceTheme } from "./types";
 
 type WorkspaceDialogKind = "save" | "rename";
 type WorkspaceDialog = { kind: WorkspaceDialogKind; workspaceId: string };
@@ -21,6 +24,10 @@ export function WorkspaceBar() {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
+  const active = activeWorkspace(document);
+  const theme = workspaceTheme(active);
+  const systemMode = useSystemColorMode();
+  const colorMode = workspaceColorMode(active, systemMode);
 
   const openDialog = (kind: WorkspaceDialogKind) => {
     const workspace = activeWorkspace(document);
@@ -71,6 +78,55 @@ export function WorkspaceBar() {
           </option>
         ))}
       </select>
+      <label className="workspace-bar__label" htmlFor={`${id}-theme`}>
+        Theme
+      </label>
+      <div className="workspace-bar__theme-controls">
+        <select
+          id={`${id}-theme`}
+          value={theme}
+          onChange={(event) =>
+            dispatch({
+              type: "SET_WORKSPACE_THEME",
+              id: document.activeWorkspaceId,
+              theme: event.target.value as WorkspaceTheme,
+            })
+          }
+        >
+          {THEME_OPTIONS.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={colorMode === "dark"}
+          aria-label="Dark mode"
+          title={colorMode === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+          className="mode-switch"
+          onClick={() =>
+            dispatch({
+              type: "SET_WORKSPACE_COLOR_MODE",
+              id: document.activeWorkspaceId,
+              mode: colorMode === "dark" ? "light" : "dark",
+            })
+          }
+        >
+          <Sun
+            size={14}
+            aria-hidden="true"
+            className="mode-switch__icon mode-switch__icon--sun"
+          />
+          <span className="mode-switch__thumb" aria-hidden="true" />
+          <Moon
+            size={14}
+            aria-hidden="true"
+            className="mode-switch__icon mode-switch__icon--moon"
+          />
+        </button>
+      </div>
       <div className="workspace-bar__actions">
         <IconButton
           label="New blank"
