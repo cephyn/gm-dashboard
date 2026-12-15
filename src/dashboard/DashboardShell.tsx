@@ -1,10 +1,12 @@
-import { useRef, type CSSProperties, type RefObject } from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { useDashboard } from "./DashboardContext";
-import { activeSession } from "./document";
+import { useSystemColorMode, workspaceColorMode } from "./colorMode";
+import { activeSession, activeWorkspace } from "./document";
 import { FEATURE_REGISTRY, type ZoneId } from "./featureRegistry";
 import { PanelResizer } from "./PanelResizer";
 import { DEFAULT_PANEL_SIZES, panelSizeBounds } from "./panelLayout";
 import { Sidebar } from "./Sidebar";
+import { workspaceTheme } from "./themes";
 import type { PanelSizeKey } from "./types";
 
 type ShellStyle = CSSProperties & {
@@ -38,17 +40,64 @@ export function DashboardShell() {
   const middleRef = useRef<HTMLDivElement>(null);
   const topRef = useRef<HTMLDivElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
+  const previousLayoutRef = useRef<{
+    workspaceId: string;
+    theme: string;
+    topHeight: number;
+    drawerHeight: number;
+  } | null>(null);
 
-  if (!loaded) {
-    return <div className="app-loading">Loading...</div>;
-  }
-
+  const systemColorMode = useSystemColorMode();
   const session = activeSession(document);
+  const workspace = activeWorkspace(document);
+  const theme = workspaceTheme(workspace);
+  const colorMode = workspaceColorMode(workspace, systemColorMode);
   const panelSizes = session.panelSizes ?? {};
   const hasOpenCreature = session.openCreatureIds.some((creatureId) =>
     document.library.creatures.some((creature) => creature.id === creatureId),
   );
   const drawerExpanded = hasOpenCreature && session.statBlockDrawerExpanded;
+
+  useLayoutEffect(() => {
+    if (!loaded) return;
+    const topHeight = topRef.current?.getBoundingClientRect().height ?? 0;
+    const drawerHeight = drawerRef.current?.getBoundingClientRect().height ?? 0;
+    const previous = previousLayoutRef.current;
+    if (
+      previous !== null &&
+      previous.workspaceId === document.activeWorkspaceId &&
+      previous.theme !== theme
+    ) {
+      if (panelSizes.topHeight === undefined && previous.topHeight > 0) {
+        dispatch({
+          type: "SET_PANEL_SIZE",
+          panel: "topHeight",
+          size: Math.round(previous.topHeight),
+        });
+      }
+      if (
+        drawerExpanded &&
+        panelSizes.drawerHeight === undefined &&
+        previous.drawerHeight > 0
+      ) {
+        dispatch({
+          type: "SET_PANEL_SIZE",
+          panel: "drawerHeight",
+          size: Math.round(previous.drawerHeight),
+        });
+      }
+    }
+    previousLayoutRef.current = {
+      workspaceId: document.activeWorkspaceId,
+      theme,
+      topHeight,
+      drawerHeight,
+    };
+  });
+
+  if (!loaded) {
+    return <div className="app-loading">Loading...</div>;
+  }
 
   const containerSizeFor = (panel: PanelSizeKey): number => {
     if (panel === "sidebarWidth") {
@@ -95,7 +144,13 @@ export function DashboardShell() {
       : undefined;
 
   return (
-    <div className="shell" style={shellStyle} ref={shellRef}>
+    <div
+      className="shell"
+      data-theme={theme}
+      data-color-mode={colorMode}
+      style={shellStyle}
+      ref={shellRef}
+    >
       <Sidebar />
       <PanelResizer
         label="Resize sidebar"

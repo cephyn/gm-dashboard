@@ -98,9 +98,15 @@ export type LibraryState = {
   creatures: Creature[];
 };
 
+export type WorkspaceTheme = "default" | "fantasy" | "sci-fi" | "modern";
+
+export type ColorMode = "light" | "dark";
+
 export type Workspace = {
   id: string;
   name: string;
+  theme?: WorkspaceTheme;
+  colorMode?: ColorMode;
   session: SessionState;
 };
 

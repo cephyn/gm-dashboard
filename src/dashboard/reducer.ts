@@ -1,6 +1,9 @@
 import { activeWorkspace, createWorkspace } from "./document";
+import { isColorMode } from "./colorMode";
+import { isWorkspaceTheme, workspaceTheme } from "./themes";
 import type {
   AppDocument,
+  ColorMode,
   Creature,
   HealthTracker,
   PanelSizeKey,
@@ -11,6 +14,7 @@ import type {
   Timer,
   TimerGroup,
   Workspace,
+  WorkspaceTheme,
 } from "./types";
 
 export type ImportMode = "create" | "replace" | "append";
@@ -35,6 +39,8 @@ export type DashboardAction =
   | { type: "CREATE_WORKSPACE"; id: string; name: string }
   | { type: "SAVE_WORKSPACE_AS"; id: string; name: string }
   | { type: "RENAME_WORKSPACE"; id: string; name: string }
+  | { type: "SET_WORKSPACE_THEME"; id: string; theme: WorkspaceTheme }
+  | { type: "SET_WORKSPACE_COLOR_MODE"; id: string; mode: ColorMode }
   | { type: "DELETE_WORKSPACE"; id: string }
   | { type: "ADD_TABLE"; table: RandomTable }
   | { type: "UPDATE_TABLE"; table: RandomTable }
@@ -327,12 +333,15 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
     case "SAVE_WORKSPACE_AS": {
       const name = validWorkspaceName(state, action.id, action.name);
       if (name === null) return state;
+      const source = activeWorkspace(state);
       return appendAndActivateWorkspace(
         state,
         createWorkspace({
           id: action.id,
           name,
-          session: structuredClone(activeWorkspace(state).session),
+          theme: source.theme,
+          colorMode: source.colorMode,
+          session: structuredClone(source.session),
         }),
       );
     }
@@ -360,6 +369,32 @@ export function dashboardReducer(state: AppDocument, action: DashboardAction): A
       }
       return { ...state, workspaces, activeWorkspaceId };
     }
+
+    case "SET_WORKSPACE_THEME": {
+      if (!isWorkspaceTheme(action.theme)) return state;
+      const workspace = state.workspaces.find((candidate) => candidate.id === action.id);
+      if (!workspace || workspaceTheme(workspace) === action.theme) return state;
+      return {
+        ...state,
+        workspaces: state.workspaces.map((candidate) =>
+          candidate.id === action.id ? { ...candidate, theme: action.theme } : candidate,
+        ),
+      };
+    }
+
+    case "SET_WORKSPACE_COLOR_MODE": {
+      if (!isColorMode(action.mode)) return state;
+      const workspace = state.workspaces.find((candidate) => candidate.id === action.id);
+      if (!workspace || workspace.colorMode === action.mode) return state;
+      return {
+        ...state,
+        workspaces: state.workspaces.map((candidate) =>
+          candidate.id === action.id ? { ...candidate, colorMode: action.mode } : candidate,
+        ),
+      };
+    }
+
+    case "ADD_TABLE":
 
     case "ADD_TABLE":
       return {

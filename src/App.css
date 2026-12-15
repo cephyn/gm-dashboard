@@ -14,11 +14,14 @@
   --flash-ring: #f5b800;
   --shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
   --radius: 8px;
+  --font-body: Inter, Avenir, Helvetica, Arial, sans-serif;
+  --font-heading: var(--font-body);
+  --button-radius: var(--radius);
   --sidebar-width: 240px;
   --right-width: 300px;
   --divider-size: 8px;
 
-  font-family: Inter, Avenir, Helvetica, Arial, sans-serif;
+  font-family: var(--font-body);
   font-size: 14px;
   line-height: 1.4;
   font-weight: 400;
@@ -29,24 +32,6 @@
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14171c;
-    --surface: #1d2128;
-    --surface-alt: #252a33;
-    --border: #323842;
-    --text: #e8ebf0;
-    --muted: #9aa3b2;
-    --accent: #5b8cff;
-    --accent-text: #0f1218;
-    --danger: #ff8a80;
-    --danger-bg: #43201f;
-    --flash-bg: #5a4a12;
-    --flash-ring: #f5b800;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-  }
 }
 
 *,
@@ -76,6 +61,16 @@ p {
   margin: 0;
 }
 
+h1,
+h2,
+h3,
+.sidebar__heading,
+.search-group__label,
+.timer-display,
+.tracker-values {
+  font-family: var(--font-heading);
+}
+
 ul {
   margin: 0;
   padding: 0;
@@ -93,7 +88,7 @@ textarea {
 button {
   padding: 0.35rem 0.6rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--button-radius);
   background-color: var(--surface);
   cursor: pointer;
 }
@@ -116,6 +111,7 @@ button:disabled {
   padding: 0;
   flex: 0 0 auto;
   line-height: 0;
+  border-radius: var(--radius);
 }
 
 .icon-button svg {
@@ -208,6 +204,9 @@ select {
   min-width: 960px;
   min-height: 640px;
   overflow: hidden;
+  font-family: var(--font-body);
+  background-color: var(--bg);
+  color: var(--text);
 }
 
 .sidebar {
@@ -232,10 +231,87 @@ select {
   width: 100%;
 }
 
+.workspace-bar__label {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
 .workspace-bar__actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem;
+}
+
+.workspace-bar__theme-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.workspace-bar__theme-controls select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+
+.mode-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  width: 3.5rem;
+  height: 2.25rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: var(--surface-alt);
+  color: var(--muted);
+  line-height: 0;
+}
+
+.mode-switch svg {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.mode-switch__thumb {
+  position: absolute;
+  top: 50%;
+  left: 0.2rem;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 50%;
+  background-color: var(--accent);
+  transform: translateY(-50%);
+  transition: transform 140ms ease;
+  pointer-events: none;
+}
+
+.mode-switch[aria-checked="true"] .mode-switch__thumb {
+  transform: translate(1.55rem, -50%);
+}
+
+.mode-switch__icon--sun {
+  color: var(--accent-text);
+}
+
+.mode-switch__icon--moon,
+.mode-switch[aria-checked="true"] .mode-switch__icon--sun {
+  color: var(--muted);
+}
+
+.mode-switch[aria-checked="true"] .mode-switch__icon--moon {
+  color: var(--accent-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-switch__thumb {
+    transition: none;
+  }
 }
 
 .sidebar__search-input {
@@ -937,4 +1013,175 @@ select {
 
 .confirm-dialog__actions {
   justify-content: flex-end;
+}
+
+/* Workspace themes */
+
+.shell[data-color-mode="light"] {
+  color-scheme: light;
+}
+
+.shell[data-color-mode="dark"] {
+  color-scheme: dark;
+  --bg: #14171c;
+  --surface: #1d2128;
+  --surface-alt: #252a33;
+  --border: #323842;
+  --text: #e8ebf0;
+  --muted: #9aa3b2;
+  --accent: #5b8cff;
+  --accent-text: #0f1218;
+  --danger: #ff8a80;
+  --danger-bg: #43201f;
+  --flash-bg: #5a4a12;
+  --flash-ring: #f5b800;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.shell[data-theme="fantasy"] {
+  --bg: #f3e9d2;
+  --surface: #fff9ec;
+  --surface-alt: #eadbbd;
+  --border: #c9b48a;
+  --text: #2e2418;
+  --muted: #6f5b43;
+  --accent: #8b2f1f;
+  --accent-text: #fff8e8;
+  --danger: #a3261a;
+  --danger-bg: #f8ddd3;
+  --flash-bg: #f2df9d;
+  --flash-ring: #b8860b;
+  --shadow: 0 1px 2px rgba(80, 50, 20, 0.14);
+  --radius: 6px;
+  --button-radius: var(--radius);
+  --font-body: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+  --font-heading: Georgia, "Palatino Linotype", "Book Antiqua", serif;
+}
+
+.shell[data-theme="sci-fi"] {
+  --bg: #eaf1f6;
+  --surface: #ffffff;
+  --surface-alt: #e1ebf2;
+  --border: #a9c0d1;
+  --text: #0e1f2b;
+  --muted: #4f6b7e;
+  --accent: #007e9e;
+  --accent-text: #f5fdff;
+  --danger: #c92a42;
+  --danger-bg: #fde5e9;
+  --flash-bg: #b7f4ff;
+  --flash-ring: #00b7d4;
+  --shadow: 0 1px 2px rgba(0, 60, 80, 0.12);
+  --radius: 2px;
+  --button-radius: var(--radius);
+  --font-body: "Segoe UI", system-ui, sans-serif;
+  --font-heading: ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+.shell[data-theme="modern"] {
+  --bg: #f5f5f4;
+  --surface: #ffffff;
+  --surface-alt: #efeeec;
+  --border: #d6d3d0;
+  --text: #1b1b1a;
+  --muted: #66635f;
+  --accent: #c2410c;
+  --accent-text: #fff7f2;
+  --danger: #b42318;
+  --danger-bg: #fde8e6;
+  --flash-bg: #fde68a;
+  --flash-ring: #d97706;
+  --shadow: 0 1px 2px rgba(30, 25, 20, 0.08);
+  --radius: 4px;
+  --button-radius: 999px;
+  --font-body: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-heading: Inter, "Segoe UI", system-ui, sans-serif;
+}
+
+.shell[data-theme="fantasy"][data-color-mode="dark"] {
+  --bg: #1c160f;
+  --surface: #2a2118;
+  --surface-alt: #352a1e;
+  --border: #5b4832;
+  --text: #f1e6cf;
+  --muted: #bcab8e;
+  --accent: #e08a5b;
+  --accent-text: #1a1208;
+  --danger: #ff8a70;
+  --danger-bg: #4a221a;
+  --flash-bg: #5a4512;
+  --flash-ring: #c9963a;
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --radius: 6px;
+  --button-radius: var(--radius);
+}
+
+.shell[data-theme="sci-fi"][data-color-mode="dark"] {
+  --bg: #061017;
+  --surface: #0c1a24;
+  --surface-alt: #122736;
+  --border: #24485e;
+  --text: #d7f2ff;
+  --muted: #8bb4c8;
+  --accent: #34d5f2;
+  --accent-text: #04141c;
+  --danger: #ff6b81;
+  --danger-bg: #3a1520;
+  --flash-bg: #0f4a5e;
+  --flash-ring: #34d5f2;
+  --shadow: 0 0 14px rgba(52, 213, 242, 0.14);
+  --radius: 2px;
+  --button-radius: var(--radius);
+}
+
+.shell[data-theme="modern"][data-color-mode="dark"] {
+  --bg: #141413;
+  --surface: #1d1d1b;
+  --surface-alt: #262523;
+  --border: #3a3835;
+  --text: #f0eee9;
+  --muted: #aaa59d;
+  --accent: #fb923c;
+  --accent-text: #1f1206;
+  --danger: #ff8a80;
+  --danger-bg: #43201f;
+  --flash-bg: #4b3b12;
+  --flash-ring: #f59e0b;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  --radius: 4px;
+  --button-radius: 999px;
+}
+
+.shell[data-theme="fantasy"] .zone--main,
+.shell[data-theme="fantasy"] .zone--right,
+.shell[data-theme="fantasy"] .timer-strip,
+.shell[data-theme="fantasy"] .creature-drawer {
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 1px var(--surface),
+    inset 0 0 0 2px var(--border);
+}
+
+.shell[data-theme="fantasy"] h1,
+.shell[data-theme="fantasy"] h2,
+.shell[data-theme="fantasy"] h3 {
+  letter-spacing: 0.02em;
+}
+
+.shell[data-theme="sci-fi"] h1,
+.shell[data-theme="sci-fi"] h2,
+.shell[data-theme="sci-fi"] h3,
+.shell[data-theme="sci-fi"] .sidebar__heading,
+.shell[data-theme="sci-fi"] .search-group__label {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.shell[data-theme="modern"] .timer-strip__header h2,
+.shell[data-theme="modern"] .health-panel__header h2,
+.shell[data-theme="modern"] .table-tiles__header h2 {
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.72rem;
 }
