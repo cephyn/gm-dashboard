@@ -1,4 +1,6 @@
 import { useEffect, type ReactNode } from "react";
+import { X } from "lucide-react";
+import { IconButton } from "./IconButton";
 
 export type ModalProps = {
   title: string;
@@ -35,9 +37,7 @@ export function Modal({ title, onClose, children }: ModalProps) {
       <div className="modal" role="dialog" aria-modal="true" aria-label={title}>
         <header className="modal__header">
           <h2>{title}</h2>
-          <button type="button" onClick={onClose}>
-            Close dialog
-          </button>
+          <IconButton label="Close dialog" icon={X} onClick={onClose} />
         </header>
         <div className="modal__body">{children}</div>
       </div>

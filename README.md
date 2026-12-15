@@ -89,7 +89,19 @@ npm run tauri build
 
 GitHub Actions builds and packages the app on Windows, Linux, and macOS. The workflow runs on pushes to `main`, on pull requests, and on manual dispatch. Download the installers from the **Artifacts** section of the workflow run.
 
-Push a version tag such as `v0.1.0` to create a draft GitHub Release with the installers attached. Review and publish the draft to share it. Keep the tag equal to the version in `package.json` and `src-tauri/tauri.conf.json`.
+When you push to `main`, the workflow checks the version in `src-tauri/tauri.conf.json`. If no published release exists for `v<version>`, all platform builds upload to a draft release. The workflow publishes the release automatically after every build succeeds. Bump the version in `package.json` and `src-tauri/tauri.conf.json` to create the next release. Pull requests and manual runs upload artifacts without creating a release.
+
+## Code Signing
+
+The workflow signs builds when repository secrets exist in **Settings → Secrets and variables → Actions**. Without signing secrets, builds stay unsigned. macOS builds use ad-hoc signing as a fallback.
+
+| Platform | Secrets |
+| --- | --- |
+| Windows | `WINDOWS_CERTIFICATE` (base64 `.pfx`), `WINDOWS_CERTIFICATE_PASSWORD`. Optional variable: `WINDOWS_TIMESTAMP_URL`. |
+| macOS | `APPLE_CERTIFICATE` (base64 `.p12`), `APPLE_CERTIFICATE_PASSWORD`, optional `APPLE_SIGNING_IDENTITY`. Notarization: `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8`; or `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`. |
+| Linux | `GPG_PRIVATE_KEY` (ASCII-armored private key), optional `GPG_KEY_ID` and `GPG_PASSPHRASE`. |
+
+Windows imports the `.pfx` certificate into the runner certificate store and creates a temporary Tauri config for signing. macOS imports the `.p12` certificate into a temporary keychain, signs the app, and notarizes it. Linux imports the GPG key to sign AppImage and RPM bundles. The workflow does not sign DEB packages.
 
 ## App Data
 

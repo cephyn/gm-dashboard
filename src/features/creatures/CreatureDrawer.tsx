@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { X } from "lucide-react";
+import { IconButton } from "../../components/IconButton";
 import { useDashboard } from "../../dashboard/DashboardContext";
 import { activeSession } from "../../dashboard/document";
 import type { Creature } from "../../dashboard/types";
@@ -45,15 +47,13 @@ export function CreatureDrawer() {
               >
                 {creature.name}
               </button>
-              <button
-                type="button"
-                aria-label={`Close ${creature.name}`}
+              <IconButton
+                label={`Close ${creature.name}`}
+                icon={X}
                 onClick={() =>
                   dispatch({ type: "CLOSE_CREATURE_TAB", creatureId: creature.id })
                 }
-              >
-                Close
-              </button>
+              />
             </div>
           );
         })}

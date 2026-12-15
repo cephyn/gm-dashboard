@@ -194,9 +194,14 @@ describe("Random tables", () => {
     expect(within(tile).getByText("Treasure")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Active" })).toBeDisabled();
 
+    const roll = within(tile).getByRole("button", { name: "Roll" });
+    expect(roll).toHaveAttribute("title", "Roll");
+    expect(roll).toHaveTextContent("");
+    expect(roll.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+
     const random = vi.spyOn(Math, "random");
     random.mockReturnValue(0);
-    fireEvent.click(within(tile).getByRole("button", { name: "Roll" }));
+    fireEvent.click(roll);
     expect(within(tile).getByText("Gold coin")).toBeInTheDocument();
     const firstResult = activeSession(readDocument()).tableResults["table-1"];
     expect(firstResult).toMatchObject({

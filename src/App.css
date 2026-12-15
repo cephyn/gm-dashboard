@@ -107,6 +107,35 @@ button:disabled {
   cursor: default;
 }
 
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  flex: 0 0 auto;
+  line-height: 0;
+}
+
+.icon-button svg {
+  pointer-events: none;
+}
+
+.icon-button--danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.sidebar-panel__actions a.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+}
+
 input,
 textarea,
 select {
@@ -375,6 +404,10 @@ select {
   gap: 0.35rem;
 }
 
+.creature-list[hidden] {
+  display: none;
+}
+
 .creature-groups {
   display: flex;
   flex-direction: column;
@@ -385,6 +418,12 @@ select {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+
+.creature-group__header {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
 }
 
 .creature-group__heading {

@@ -1,4 +1,6 @@
 import { useRef, type ChangeEvent } from "react";
+import { Upload } from "lucide-react";
+import { IconButton } from "./IconButton";
 
 export type CsvFileInput = {
   filename: string;
@@ -54,9 +56,11 @@ export function CsvImportButton({
 
   return (
     <>
-      <button type="button" onClick={() => inputRef.current?.click()}>
-        {label}
-      </button>
+      <IconButton
+        label={label}
+        icon={Upload}
+        onClick={() => inputRef.current?.click()}
+      />
       <input
         ref={inputRef}
         type="file"

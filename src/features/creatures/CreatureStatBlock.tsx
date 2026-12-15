@@ -1,3 +1,5 @@
+import { HeartPlus, Pencil } from "lucide-react";
+import { IconButton } from "../../components/IconButton";
 import { createTrackerFromCreature } from "../../dashboard/document";
 import { useDashboard } from "../../dashboard/DashboardContext";
 import type { Creature } from "../../dashboard/types";
@@ -44,20 +46,21 @@ export function CreatureStatBlock({ creature, onEdit }: CreatureStatBlockProps) 
       )}
       {notes !== "" && <p className="creature-stat-block__notes">{notes}</p>}
       <div className="creature-stat-block__actions">
-        <button type="button" onClick={() => onEdit(creature)}>
-          Edit
-        </button>
-        <button
-          type="button"
+        <IconButton
+          label="Edit"
+          icon={Pencil}
+          onClick={() => onEdit(creature)}
+        />
+        <IconButton
+          label="Track HP"
+          icon={HeartPlus}
           onClick={() =>
             dispatch({
               type: "ADD_TRACKER",
               tracker: createTrackerFromCreature(creature),
             })
           }
-        >
-          Track HP
-        </button>
+        />
       </div>
     </article>
   );

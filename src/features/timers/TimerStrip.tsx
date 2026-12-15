@@ -1,4 +1,18 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  ChevronsDown,
+  ChevronsUp,
+  Minus,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  RotateCcw,
+  Trash2,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { IconButton } from "../../components/IconButton";
 import { useDashboard } from "../../dashboard/DashboardContext";
 import { activeSession } from "../../dashboard/document";
 import {
@@ -86,7 +100,7 @@ export function TimerStrip() {
       timer.status === "running"
         ? timerRemainingMs(timer, now)
         : timer.remainingMs;
-    const canAdjust = timer.status === "idle" || timer.status === "paused";
+    const canAdjust = timer.status !== "finished";
     const isFinished = timer.status === "finished";
     const isRunning = timer.status === "running";
     return (
@@ -105,42 +119,36 @@ export function TimerStrip() {
         </div>
         <div className="timer-item__controls">
           {timer.type !== "incremental" && (
-            <button
-              type="button"
+            <IconButton
+              label={isRunning ? "Pause" : "Start"}
+              icon={isRunning ? Pause : Play}
               disabled={isFinished}
               onClick={() => handleStartPause(timer)}
-            >
-              {isRunning ? "Pause" : "Start"}
-            </button>
+            />
           )}
-          <button
-            type="button"
+          <IconButton
+            label="Reset"
+            icon={RotateCcw}
             onClick={() => dispatch({ type: "RESET_TIMER", id: timer.id })}
-          >
-            Reset
-          </button>
+          />
           {timer.type === "incremental" ? (
             <>
-              <button
-                type="button"
-                aria-label="Decrease"
+              <IconButton
+                label="Decrease"
+                icon={Minus}
                 disabled={timer.value === 0}
                 onClick={() =>
                   dispatch({ type: "ADJUST_INCREMENTAL_TIMER", id: timer.id, delta: -1 })
                 }
-              >
-                ↓
-              </button>
-              <button
-                type="button"
-                aria-label="Increase"
+              />
+              <IconButton
+                label="Increase"
+                icon={Plus}
                 disabled={timer.value === Number.MAX_SAFE_INTEGER}
                 onClick={() =>
                   dispatch({ type: "ADJUST_INCREMENTAL_TIMER", id: timer.id, delta: 1 })
                 }
-              >
-                ↑
-              </button>
+              />
             </>
           ) : (
             <>
@@ -152,10 +160,11 @@ export function TimerStrip() {
                     type: "ADJUST_TIMER",
                     id: timer.id,
                     deltaMs: -ADJUST_STEP_MS,
+                    now: Date.now(),
                   })
                 }
               >
-                -10s
+                -1m
               </button>
               <button
                 type="button"
@@ -165,32 +174,34 @@ export function TimerStrip() {
                     type: "ADJUST_TIMER",
                     id: timer.id,
                     deltaMs: ADJUST_STEP_MS,
+                    now: Date.now(),
                   })
                 }
               >
-                +10s
+                +1m
               </button>
             </>
           )}
-          <button type="button" onClick={() => setEditor({ timer })}>
-            Edit
-          </button>
+          <IconButton
+            label="Edit"
+            icon={Pencil}
+            onClick={() => setEditor({ timer })}
+          />
           {timer.type !== "incremental" && (
-            <button
-              type="button"
+            <IconButton
+              label={timer.muted ? "Unmute" : "Mute"}
+              icon={timer.muted ? Volume2 : VolumeX}
               onClick={() =>
                 dispatch({ type: "TOGGLE_TIMER_MUTED", id: timer.id })
               }
-            >
-              {timer.muted ? "Unmute" : "Mute"}
-            </button>
+            />
           )}
-          <button
-            type="button"
+          <IconButton
+            label="Remove"
+            icon={Trash2}
+            tone="danger"
             onClick={() => dispatch({ type: "REMOVE_TIMER", id: timer.id })}
-          >
-            Remove
-          </button>
+          />
         </div>
       </article>
     );
@@ -217,9 +228,11 @@ export function TimerStrip() {
     <section aria-label="Timers" className="timer-strip">
       <header className="timer-strip__header">
         <h2>Timers</h2>
-        <button type="button" onClick={() => setEditor({})}>
-          + Timer
-        </button>
+        <IconButton
+          label="+ Timer"
+          icon={Plus}
+          onClick={() => setEditor({})}
+        />
       </header>
       {timers.length === 0 ? (
         <p className="empty-hint">No timers yet. Use + Timer to add one.</p>
@@ -238,9 +251,9 @@ export function TimerStrip() {
                 <header className="timer-group__header">
                   <h3 className="timer-group__name">{group.name}</h3>
                   <div className="timer-group__controls">
-                    <button
-                      type="button"
-                      aria-label="Decrease all"
+                    <IconButton
+                      label="Decrease all"
+                      icon={ChevronsDown}
                       disabled={!canDecreaseAll}
                       onClick={() =>
                         dispatch({
@@ -249,12 +262,10 @@ export function TimerStrip() {
                           delta: -1,
                         })
                       }
-                    >
-                      ↓ All
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Increase all"
+                    />
+                    <IconButton
+                      label="Increase all"
+                      icon={ChevronsUp}
                       disabled={!canIncreaseAll}
                       onClick={() =>
                         dispatch({
@@ -263,9 +274,7 @@ export function TimerStrip() {
                           delta: 1,
                         })
                       }
-                    >
-                      ↑ All
-                    </button>
+                    />
                   </div>
                 </header>
                 <div className="timer-strip__list">{members.map(renderTimer)}</div>

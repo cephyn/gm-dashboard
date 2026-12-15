@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Check, Download, Pencil, Plus, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
+import { IconButton } from "../../components/IconButton";
 import { CsvImportButton, type CsvFileInput } from "../../components/CsvImportButton";
 import {
   ImportConflictDialog,
@@ -140,14 +142,14 @@ export function TableSidebarPanel({ onClose }: TableSidebarPanelProps) {
     <div className="sidebar-panel">
       <header className="sidebar-panel__header">
         <h3>Random tables</h3>
-        <button type="button" onClick={onClose}>
-          Close panel
-        </button>
+        <IconButton label="Close panel" icon={X} onClick={onClose} />
       </header>
       <div className="sidebar-panel__actions">
-        <button type="button" onClick={() => setEditor({})}>
-          New table
-        </button>
+        <IconButton
+          label="New table"
+          icon={Plus}
+          onClick={() => setEditor({})}
+        />
         <CsvImportButton
           inputLabel="Import tables CSV file"
           onFiles={handleImportFiles}
@@ -159,6 +161,8 @@ export function TableSidebarPanel({ onClose }: TableSidebarPanelProps) {
         <a
           href={tableCsvTemplateHref()}
           download={TABLE_CSV_TEMPLATE_FILENAME}
+          className="icon-button"
+          aria-label="Download CSV template"
           title="Rename the downloaded file to name the random table."
           onClick={() =>
             setImportStatus(
@@ -166,7 +170,7 @@ export function TableSidebarPanel({ onClose }: TableSidebarPanelProps) {
             )
           }
         >
-          Download CSV template
+          <Download size={16} strokeWidth={2} aria-hidden="true" />
         </a>
       </div>
       {importErrors.length > 0 && (
@@ -191,33 +195,27 @@ export function TableSidebarPanel({ onClose }: TableSidebarPanelProps) {
               <li key={table.id} className="table-list-item">
                 <span className="table-list-item__name">{table.name}</span>
                 {isActive ? (
-                  <button type="button" disabled>
-                    Active
-                  </button>
+                  <IconButton label="Active" icon={Check} disabled />
                 ) : (
-                  <button
-                    type="button"
+                  <IconButton
+                    label={`Add ${table.name} to main panel`}
+                    icon={Plus}
                     onClick={() =>
                       dispatch({ type: "ADD_ACTIVE_TABLE", tableId: table.id })
                     }
-                  >
-                    {`Add ${table.name} to main panel`}
-                  </button>
+                  />
                 )}
-                <button
-                  type="button"
-                  aria-label={`Edit ${table.name}`}
+                <IconButton
+                  label={`Edit ${table.name}`}
+                  icon={Pencil}
                   onClick={() => setEditor({ table })}
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  aria-label={`Delete ${table.name}`}
+                />
+                <IconButton
+                  label={`Delete ${table.name}`}
+                  icon={Trash2}
+                  tone="danger"
                   onClick={() => setPendingDelete(table)}
-                >
-                  Delete
-                </button>
+                />
               </li>
             );
           })}

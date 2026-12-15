@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Plus } from "lucide-react";
+import { IconButton } from "../../components/IconButton";
 import { useDashboard } from "../../dashboard/DashboardContext";
 import { activeSession } from "../../dashboard/document";
 import { TrackerCard } from "./TrackerCard";
@@ -13,9 +15,7 @@ export function HealthPanel() {
     <aside aria-label="Health trackers" className="health-panel">
       <header className="health-panel__header">
         <h2>Health</h2>
-        <button type="button" onClick={() => setAdding(true)}>
-          + Tracker
-        </button>
+        <IconButton label="+ Tracker" icon={Plus} onClick={() => setAdding(true)} />
       </header>
       {trackers.length === 0 ? (
         <p className="empty-hint">
