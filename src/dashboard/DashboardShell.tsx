@@ -1,10 +1,11 @@
 import { useRef, type CSSProperties, type RefObject } from "react";
 import { useDashboard } from "./DashboardContext";
-import { activeSession } from "./document";
+import { activeSession, activeWorkspace } from "./document";
 import { FEATURE_REGISTRY, type ZoneId } from "./featureRegistry";
 import { PanelResizer } from "./PanelResizer";
 import { DEFAULT_PANEL_SIZES, panelSizeBounds } from "./panelLayout";
 import { Sidebar } from "./Sidebar";
+import { workspaceTheme } from "./themes";
 import type { PanelSizeKey } from "./types";
 
 type ShellStyle = CSSProperties & {
@@ -44,6 +45,7 @@ export function DashboardShell() {
   }
 
   const session = activeSession(document);
+  const theme = workspaceTheme(activeWorkspace(document));
   const panelSizes = session.panelSizes ?? {};
   const hasOpenCreature = session.openCreatureIds.some((creatureId) =>
     document.library.creatures.some((creature) => creature.id === creatureId),
@@ -95,7 +97,7 @@ export function DashboardShell() {
       : undefined;
 
   return (
-    <div className="shell" style={shellStyle} ref={shellRef}>
+    <div className="shell" data-theme={theme} style={shellStyle} ref={shellRef}>
       <Sidebar />
       <PanelResizer
         label="Resize sidebar"

@@ -1,15 +1,17 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithDashboard } from "../test/renderWithDashboard";
 import { DashboardProvider } from "./DashboardContext";
 import { DashboardShell } from "./DashboardShell";
 import {
   activeSession,
+  activeWorkspace,
   createCreature,
   createEmptyDocument,
   createRandomTable,
   createTimer,
   createTracker,
+  createWorkspace,
 } from "./document";
 import { FEATURE_REGISTRY, getFeature, type FeatureId } from "./featureRegistry";
 import type { LoadResult, StorageAdapter } from "./storage";
@@ -498,6 +500,44 @@ describe("DashboardShell", () => {
     expect(
       within(sidebar).getByRole("button", { name: "Add timer" }),
     ).toBeInTheDocument();
+  });
+
+  it("applies the active workspace theme and updates it on select and workspace changes", async () => {
+    const initial = createEmptyDocument();
+    const first = activeWorkspace(initial);
+    first.theme = "fantasy";
+    const second = createWorkspace({ id: "ws-2", name: "Sci-fi", theme: "sci-fi" });
+    initial.workspaces.push(second);
+    renderWithDashboard(<DashboardShell />, initial);
+    await screen.findByLabelText(SEARCH_LABEL);
+
+    const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+    expect(shell).toHaveAttribute("data-theme", "fantasy");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Theme" }), {
+      target: { value: "modern" },
+    });
+    expect(shell).toHaveAttribute("data-theme", "modern");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Workspace" }), {
+      target: { value: second.id },
+    });
+    expect(shell).toHaveAttribute("data-theme", "sci-fi");
+  });
+
+  it("uses Default for a workspace with no stored or unknown theme", async () => {
+    const first = createEmptyDocument();
+    renderWithDashboard(<DashboardShell />, first);
+    await screen.findByLabelText(SEARCH_LABEL);
+    const shell = document.querySelector<HTMLElement>(".shell") as HTMLElement;
+    expect(shell).toHaveAttribute("data-theme", "default");
+    cleanup();
+
+    const second = createEmptyDocument();
+    activeWorkspace(second).theme = "horror" as never;
+    renderWithDashboard(<DashboardShell />, second);
+    await screen.findByLabelText(SEARCH_LABEL);
+    expect(document.querySelector(".shell")).toHaveAttribute("data-theme", "default");
   });
 });
 
