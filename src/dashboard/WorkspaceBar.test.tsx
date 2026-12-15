@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { installMatchMedia } from "../test/matchMedia";
 import { renderWithDashboard } from "../test/renderWithDashboard";
 import {
   activeSession,
@@ -349,5 +350,71 @@ describe("WorkspaceBar", () => {
     await waitForLoad();
 
     expect(screen.getByRole("combobox", { name: "Theme" })).toHaveValue("default");
+  });
+
+  it("renders a dark mode switch and toggles the active workspace mode", async () => {
+    const document = documentWithSharedTable();
+    const first = activeWorkspace(document);
+    first.colorMode = "dark";
+    const second = createWorkspace({ id: "workspace-2", name: "Combat" });
+    document.workspaces.push(second);
+    const { readDocument } = renderWithDashboard(<WorkspaceBar />, document);
+    await waitForLoad();
+
+    const modeSwitch = screen.getByRole("switch", { name: "Dark mode" });
+    expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+    expect(modeSwitch).toHaveAttribute("title", "Switch to light mode");
+    expect(modeSwitch.querySelectorAll("svg")).toHaveLength(2);
+    expect(screen.getByRole("combobox", { name: "Theme" }).parentElement).toContainElement(
+      modeSwitch,
+    );
+
+    fireEvent.click(modeSwitch);
+    expect(activeWorkspace(readDocument()).colorMode).toBe("light");
+    expect(screen.getByRole("switch", { name: "Dark mode" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+    expect(screen.getByRole("switch", { name: "Dark mode" })).toHaveAttribute(
+      "title",
+      "Switch to dark mode",
+    );
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Theme" }), {
+      target: { value: "fantasy" },
+    });
+    expect(activeWorkspace(readDocument()).colorMode).toBe("light");
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Workspace" }), {
+      target: { value: second.id },
+    });
+    expect(screen.getByRole("switch", { name: "Dark mode" })).toHaveAttribute(
+      "aria-checked",
+      "false",
+    );
+
+    fireEvent.click(screen.getByRole("switch", { name: "Dark mode" }));
+    expect(activeWorkspace(readDocument()).colorMode).toBe("dark");
+  });
+
+  it("starts from system dark mode and stores an explicit light choice", async () => {
+    const media = installMatchMedia(true);
+    try {
+      const document = documentWithSharedTable();
+      const { readDocument } = renderWithDashboard(<WorkspaceBar />, document);
+      await waitForLoad();
+
+      const modeSwitch = screen.getByRole("switch", { name: "Dark mode" });
+      expect(modeSwitch).toHaveAttribute("aria-checked", "true");
+
+      fireEvent.click(modeSwitch);
+      expect(activeWorkspace(readDocument()).colorMode).toBe("light");
+      expect(screen.getByRole("switch", { name: "Dark mode" })).toHaveAttribute(
+        "aria-checked",
+        "false",
+      );
+    } finally {
+      media.restore();
+    }
   });
 });
