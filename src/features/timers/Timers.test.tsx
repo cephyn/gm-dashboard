@@ -119,6 +119,32 @@ afterEach(() => {
 });
 
 describe("Timers", () => {
+  it("renders timer controls as icon-only buttons with tooltips", async () => {
+    renderWithDashboard(
+      <TimerStrip />,
+      documentWithTimers(
+        createTimer({ id: "timer-icon", name: "Round", durationMs: 60_000 }),
+      ),
+    );
+    await waitForLoad();
+
+    const scope = within(
+      document.getElementById("item-timer-icon") as HTMLElement,
+    );
+    const start = scope.getByRole("button", { name: "Start" });
+    expect(start).toHaveAttribute("title", "Start");
+    expect(start).toHaveTextContent("");
+    expect(start.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(scope.getByRole("button", { name: "Reset" })).toHaveAttribute(
+      "title",
+      "Reset",
+    );
+    expect(scope.getByRole("button", { name: "Edit" })).toHaveAttribute(
+      "title",
+      "Edit",
+    );
+  });
+
   it("creates a timer group and adjusts all its timers at once", async () => {
     const { readDocument } = renderWithDashboard(
       <>
@@ -380,8 +406,8 @@ describe("Timers", () => {
     const timer = createTimer({
       id: "timer-1",
       name: "Round",
-      durationMs: 30_000,
-      remainingMs: 30_000,
+      durationMs: 120_000,
+      remainingMs: 120_000,
     });
     const { readDocument } = renderWithDashboard(
       <TimerStrip />,
@@ -392,46 +418,52 @@ describe("Timers", () => {
     const root = document.getElementById("item-timer-1");
     expect(root).not.toBeNull();
     const scope = within(root as HTMLElement);
-    expect(scope.getByText("00:30")).toBeInTheDocument();
+    expect(scope.getByText("02:00")).toBeInTheDocument();
 
-    const minus = scope.getByRole("button", { name: "-10s" });
-    const plus = scope.getByRole("button", { name: "+10s" });
+    const minus = scope.getByRole("button", { name: "-1m" });
+    const plus = scope.getByRole("button", { name: "+1m" });
     expect(minus).toBeEnabled();
     expect(plus).toBeEnabled();
 
     fireEvent.click(minus);
-    expect(scope.getByText("00:20")).toBeInTheDocument();
+    expect(scope.getByText("01:00")).toBeInTheDocument();
     fireEvent.click(plus);
-    expect(scope.getByText("00:30")).toBeInTheDocument();
+    expect(scope.getByText("02:00")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Start" }));
     expect(activeSession(readDocument()).timers[0].status).toBe("running");
     expect(scope.getByRole("button", { name: "Pause" })).toBeInTheDocument();
-    expect(scope.getByRole("button", { name: "-10s" })).toBeDisabled();
-    expect(scope.getByRole("button", { name: "+10s" })).toBeDisabled();
+    expect(scope.getByRole("button", { name: "-1m" })).toBeEnabled();
+    expect(scope.getByRole("button", { name: "+1m" })).toBeEnabled();
 
     act(() => {
       vi.advanceTimersByTime(5_000);
     });
-    expect(scope.getByText("00:25")).toBeInTheDocument();
+    expect(scope.getByText("01:55")).toBeInTheDocument();
+
+    fireEvent.click(scope.getByRole("button", { name: "-1m" }));
+    expect(activeSession(readDocument()).timers[0].status).toBe("running");
+    expect(scope.getByText("00:55")).toBeInTheDocument();
+    fireEvent.click(scope.getByRole("button", { name: "+1m" }));
+    expect(scope.getByText("01:55")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Pause" }));
     expect(activeSession(readDocument()).timers[0]).toMatchObject({
       status: "paused",
-      remainingMs: 25_000,
+      remainingMs: 115_000,
     });
     expect(scope.getByRole("button", { name: "Start" })).toBeInTheDocument();
-    expect(scope.getByRole("button", { name: "-10s" })).toBeEnabled();
+    expect(scope.getByRole("button", { name: "-1m" })).toBeEnabled();
 
-    fireEvent.click(scope.getByRole("button", { name: "-10s" }));
-    expect(scope.getByText("00:15")).toBeInTheDocument();
+    fireEvent.click(scope.getByRole("button", { name: "-1m" }));
+    expect(scope.getByText("00:55")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Reset" }));
     expect(activeSession(readDocument()).timers[0]).toMatchObject({
       status: "idle",
-      remainingMs: 30_000,
+      remainingMs: 120_000,
     });
-    expect(scope.getByText("00:30")).toBeInTheDocument();
+    expect(scope.getByText("02:00")).toBeInTheDocument();
 
     fireEvent.click(scope.getByRole("button", { name: "Remove" }));
     expect(activeSession(readDocument()).timers).toHaveLength(0);
@@ -546,8 +578,8 @@ describe("Timers", () => {
     expect(activeSession(readDocument()).timers[0].status).toBe("finished");
     expect(scope.getByText("Done")).toBeInTheDocument();
     expect(scope.getByText("00:00")).toBeInTheDocument();
-    expect(scope.getByRole("button", { name: "-10s" })).toBeDisabled();
-    expect(scope.getByRole("button", { name: "+10s" })).toBeDisabled();
+    expect(scope.getByRole("button", { name: "-1m" })).toBeDisabled();
+    expect(scope.getByRole("button", { name: "+1m" })).toBeDisabled();
 
     fireEvent.click(scope.getByRole("button", { name: "Remove" }));
     expect(activeSession(readDocument()).timers).toHaveLength(0);

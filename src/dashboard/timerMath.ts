@@ -1,6 +1,6 @@
 import type { Timer } from "./types";
 
-export const ADJUST_STEP_MS = 10_000;
+export const ADJUST_STEP_MS = 60_000;
 
 export function parseInitialValue(input: string): number | null {
   const trimmed = input.trim();

@@ -181,6 +181,10 @@ describe("Creatures", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Goblin stat block" }));
     const drawer = screen.getByRole("region", { name: "Creature stat blocks" });
     const scope = within(drawer);
+    const closeTab = scope.getByRole("button", { name: "Close Goblin" });
+    expect(closeTab).toHaveAttribute("title", "Close Goblin");
+    expect(closeTab).toHaveTextContent("");
+    expect(closeTab.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(scope.getByRole("tab", { name: "Goblin" })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -460,6 +464,64 @@ describe("Creatures", () => {
     ).toBeInTheDocument();
   });
 
+  it("expands and collapses creature library groups independently", async () => {
+    const document = documentWithCreatures(
+      createCreature({ id: "g1", name: "Goblin", library: "Monsters" }),
+      createCreature({ id: "o1", name: "Ogre", library: "Monsters" }),
+      createCreature({ id: "w1", name: "Wolf", library: "Beasts" }),
+      createCreature({ id: "v1", name: "Villager" }),
+    );
+    renderCreatures(document);
+    await waitForLoad();
+
+    const monsters = screen.getByRole("region", { name: "Monsters creatures" });
+    const beasts = screen.getByRole("region", { name: "Beasts creatures" });
+    const noLibrary = screen.getByRole("region", {
+      name: "No library creatures",
+    });
+
+    const collapse = within(monsters).getByRole("button", {
+      name: "Collapse Monsters",
+    });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+    expect(collapse).toHaveAttribute("title", "Collapse Monsters");
+    const listId = collapse.getAttribute("aria-controls");
+    expect(listId).not.toBeNull();
+    expect(window.document.getElementById(listId ?? "")).toContainElement(
+      within(monsters).getByText("Goblin"),
+    );
+    expect(within(monsters).getByRole("list")).toBeInTheDocument();
+
+    fireEvent.click(collapse);
+
+    const expand = within(monsters).getByRole("button", {
+      name: "Expand Monsters",
+    });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(expand).toHaveAttribute("title", "Expand Monsters");
+    expect(expand.getAttribute("aria-controls")).toBe(listId);
+    expect(within(monsters).getByText("Monsters (2)")).toBeInTheDocument();
+    expect(within(monsters).queryByRole("list")).not.toBeInTheDocument();
+    expect(
+      within(monsters).queryByRole("button", { name: "Edit Goblin" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(beasts).getByRole("button", { name: "Collapse Beasts" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(within(beasts).getByText("Wolf")).toBeInTheDocument();
+    expect(
+      within(noLibrary).getByRole("button", { name: "Collapse No library" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(within(noLibrary).getByText("Villager")).toBeInTheDocument();
+
+    fireEvent.click(expand);
+    expect(
+      within(monsters).getByRole("button", { name: "Collapse Monsters" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    expect(within(monsters).getByRole("list")).toBeInTheDocument();
+    expect(within(monsters).getByText("Goblin")).toBeInTheDocument();
+  });
+
   it("keeps the flat creature list when no creature has a library", async () => {
     renderCreatures(
       documentWithCreatures(createCreature({ id: "c1", name: "Goblin" })),
@@ -468,6 +530,9 @@ describe("Creatures", () => {
 
     expect(screen.getByText("Goblin")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 4 })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^(Expand|Collapse) / }),
+    ).not.toBeInTheDocument();
   });
 
   it("saves and clears an optional creature library with existing suggestions", async () => {

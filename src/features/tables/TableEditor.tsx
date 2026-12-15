@@ -1,4 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { IconButton } from "../../components/IconButton";
 import { Modal } from "../../components/Modal";
 import { createId, createRandomTable } from "../../dashboard/document";
 import { useDashboard } from "../../dashboard/DashboardContext";
@@ -207,15 +209,16 @@ export function TableEditor({ table, onClose }: TableEditorProps) {
                   }
                 />
               </div>
-              <button type="button" onClick={() => removeEntry(index)}>
-                Remove entry
-              </button>
+              <IconButton
+                label="Remove entry"
+                icon={Trash2}
+                tone="danger"
+                onClick={() => removeEntry(index)}
+              />
             </div>
           ))}
         </div>
-        <button type="button" onClick={addEntry}>
-          Add entry
-        </button>
+        <IconButton label="Add entry" icon={Plus} onClick={addEntry} />
         <button type="submit">Save</button>
       </form>
     </Modal>

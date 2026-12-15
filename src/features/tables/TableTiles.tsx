@@ -1,3 +1,5 @@
+import { Dices, X } from "lucide-react";
+import { IconButton } from "../../components/IconButton";
 import { useDashboard } from "../../dashboard/DashboardContext";
 import { activeSession } from "../../dashboard/document";
 import type { RandomTable } from "../../dashboard/types";
@@ -51,21 +53,21 @@ export function TableTiles() {
                   <p className="table-tile__result">{result.text}</p>
                 )}
                 <div className="table-tile__controls">
-                  <button type="button" onClick={handleRoll}>
-                    {result !== undefined ? "Roll again" : "Roll"}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove table ${table.name}`}
+                  <IconButton
+                    label={result !== undefined ? "Roll again" : "Roll"}
+                    icon={Dices}
+                    onClick={handleRoll}
+                  />
+                  <IconButton
+                    label={`Remove table ${table.name}`}
+                    icon={X}
                     onClick={() =>
                       dispatch({
                         type: "REMOVE_ACTIVE_TABLE",
                         tableId: table.id,
                       })
                     }
-                  >
-                    Remove
-                  </button>
+                  />
                 </div>
               </article>
             );

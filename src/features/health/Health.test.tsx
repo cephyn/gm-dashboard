@@ -31,6 +31,39 @@ async function waitForLoad() {
 }
 
 describe("Health trackers", () => {
+  it("renders tracker actions as icon-only buttons with tooltips", async () => {
+    renderWithDashboard(
+      <HealthPanel />,
+      documentWithTrackers(
+        createTracker({
+          id: "icon-hero",
+          name: "Hero",
+          poolLabel: "HP",
+          current: 10,
+          max: 10,
+          step: 3,
+        }),
+      ),
+    );
+    await waitForLoad();
+
+    const scope = within(
+      document.getElementById("item-icon-hero") as HTMLElement,
+    );
+    const damage = scope.getByRole("button", { name: "Damage Hero by 3" });
+    expect(damage).toHaveAttribute("title", "Damage Hero by 3");
+    expect(damage).toHaveTextContent("");
+    expect(damage.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(scope.getByRole("button", { name: "Heal Hero by 3" })).toHaveAttribute(
+      "title",
+      "Heal Hero by 3",
+    );
+    expect(scope.getByRole("button", { name: "Edit" })).toHaveAttribute(
+      "title",
+      "Edit",
+    );
+  });
+
   it("adds a tracker from the sidebar quick form with defaults and clears the form", async () => {
     const onClose = vi.fn();
     const { readDocument } = renderWithDashboard(

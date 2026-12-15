@@ -1,4 +1,13 @@
 import { useEffect, useState } from "react";
+import {
+  BookOpen,
+  HeartMinus,
+  HeartPlus,
+  Pencil,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
+import { IconButton } from "../../components/IconButton";
 import { useDashboard } from "../../dashboard/DashboardContext";
 import type { HealthTracker } from "../../dashboard/types";
 import { TrackerEditor } from "./TrackerEditor";
@@ -60,9 +69,9 @@ export function TrackerCard({ tracker }: TrackerCardProps) {
       </div>
       {tracker.note !== "" && <p className="tracker-note">{tracker.note}</p>}
       <div className="tracker-card__controls">
-        <button
-          type="button"
-          aria-label={`Damage ${tracker.name} by ${tracker.step}`}
+        <IconButton
+          label={`Damage ${tracker.name} by ${tracker.step}`}
+          icon={HeartMinus}
           onClick={() =>
             dispatch({
               type: "ADJUST_TRACKER",
@@ -70,12 +79,10 @@ export function TrackerCard({ tracker }: TrackerCardProps) {
               delta: -tracker.step,
             })
           }
-        >
-          Damage
-        </button>
-        <button
-          type="button"
-          aria-label={`Heal ${tracker.name} by ${tracker.step}`}
+        />
+        <IconButton
+          label={`Heal ${tracker.name} by ${tracker.step}`}
+          icon={HeartPlus}
           onClick={() =>
             dispatch({
               type: "ADJUST_TRACKER",
@@ -83,15 +90,12 @@ export function TrackerCard({ tracker }: TrackerCardProps) {
               delta: tracker.step,
             })
           }
-        >
-          Heal
-        </button>
-        <button
-          type="button"
+        />
+        <IconButton
+          label="Reset"
+          icon={RotateCcw}
           onClick={() => dispatch({ type: "RESET_TRACKER", id: tracker.id })}
-        >
-          Reset
-        </button>
+        />
         <label className="tracker-current">
           <span>Current</span>
           <input
@@ -102,24 +106,25 @@ export function TrackerCard({ tracker }: TrackerCardProps) {
             onBlur={() => setDraft(String(tracker.current))}
           />
         </label>
-        <button type="button" onClick={() => setEditing(true)}>
-          Edit
-        </button>
-        <button
-          type="button"
+        <IconButton
+          label="Edit"
+          icon={Pencil}
+          onClick={() => setEditing(true)}
+        />
+        <IconButton
+          label="Remove"
+          icon={Trash2}
+          tone="danger"
           onClick={() => dispatch({ type: "REMOVE_TRACKER", id: tracker.id })}
-        >
-          Remove
-        </button>
+        />
         {creature !== undefined && (
-          <button
-            type="button"
+          <IconButton
+            label="Open stat block"
+            icon={BookOpen}
             onClick={() =>
               dispatch({ type: "OPEN_CREATURE_TAB", creatureId: creature.id })
             }
-          >
-            Open stat block
-          </button>
+          />
         )}
       </div>
       {editing && (
