@@ -432,6 +432,48 @@ describe("DashboardShell", () => {
     expect(zoneElement("drawer").style.height).toBe("180px");
   });
 
+  it("bounds the drawer resize to the middle container height", async () => {
+    const initial = createEmptyDocument();
+    initial.library.creatures = [createCreature({ id: "goblin-1", name: "Goblin" })];
+    activeSession(initial).openCreatureIds = ["goblin-1"];
+    activeSession(initial).activeCreatureTabId = "goblin-1";
+    activeSession(initial).statBlockDrawerExpanded = true;
+    activeSession(initial).panelSizes = { drawerHeight: 140 };
+    const makeRect = (height: number): DOMRect =>
+      ({
+        x: 0,
+        y: 0,
+        width: 0,
+        height,
+        top: 0,
+        right: 0,
+        bottom: height,
+        left: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    const rectSpy = vi
+      .spyOn(Element.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: Element) {
+        const element = this as HTMLElement;
+        if (element.classList.contains("workspace")) return makeRect(1000);
+        if (element.classList.contains("workspace__middle")) return makeRect(500);
+        return makeRect(0);
+      });
+
+    try {
+      const { readDocument } = renderWithDashboard(<DashboardShell />, initial);
+      await screen.findByLabelText(SEARCH_LABEL);
+      const drawerHandle = screen.getByRole("separator", { name: "Resize creature drawer" });
+      fireEvent.pointerDown(drawerHandle, { clientY: 600, pointerId: 1, button: 0 });
+      fireEvent.pointerMove(drawerHandle, { clientY: 500, pointerId: 1 });
+      fireEvent.pointerUp(drawerHandle, { clientY: 500, pointerId: 1 });
+      expect(activeSession(readDocument()).panelSizes.drawerHeight).toBe(200);
+      expect(zoneElement("drawer").style.height).toBe("200px");
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+
   it("clamps panel sizes and hides the drawer resizer when the drawer is collapsed", async () => {
     const initial = createEmptyDocument();
     activeSession(initial).panelSizes = { sidebarWidth: 240, topHeight: 120 };

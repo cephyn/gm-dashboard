@@ -561,14 +561,26 @@ select {
 .workspace__middle {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--divider-size) min(var(--right-width), 55%);
+  grid-template-rows: minmax(0, 1fr) auto fit-content(45%);
+  grid-template-areas:
+    "main right-divider right"
+    "drawer-divider right-divider right"
+    "drawer right-divider right";
   gap: 0;
   flex: 1 1 auto;
   min-height: 0;
 }
 
+.workspace__middle > .panel-resizer--vertical {
+  grid-area: right-divider;
+}
+
+.workspace__middle > .panel-resizer--horizontal {
+  grid-area: drawer-divider;
+}
+
 .zone--main,
 .zone--right {
-  height: 100%;
   overflow: auto;
   padding: 0.5rem;
   border: 1px solid var(--border);
@@ -577,9 +589,16 @@ select {
   box-shadow: var(--shadow);
 }
 
+.zone--main {
+  grid-area: main;
+}
+
+.zone--right {
+  grid-area: right;
+}
+
 .zone--drawer {
-  flex: 0 0 auto;
-  max-height: 45%;
+  grid-area: drawer;
   display: flex;
   flex-direction: column;
   min-height: 0;

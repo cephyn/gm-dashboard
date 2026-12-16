@@ -106,6 +106,13 @@ export function DashboardShell() {
     if (panel === "rightWidth") {
       return middleRef.current?.getBoundingClientRect().width || window.innerWidth;
     }
+    if (panel === "drawerHeight") {
+      return (
+        middleRef.current?.getBoundingClientRect().height ||
+        workspaceRef.current?.getBoundingClientRect().height ||
+        window.innerHeight
+      );
+    }
     return workspaceRef.current?.getBoundingClientRect().height || window.innerHeight;
   };
 
@@ -186,18 +193,18 @@ export function DashboardShell() {
             onResize={resizePanel("rightWidth")}
           />
           <Zone zone="right" />
+          {drawerExpanded && (
+            <PanelResizer
+              label="Resize creature drawer"
+              orientation="horizontal"
+              growDirection={-1}
+              getSize={() => sizeFor("drawerHeight")}
+              getBounds={() => boundsFor("drawerHeight")}
+              onResize={resizePanel("drawerHeight")}
+            />
+          )}
+          <Zone zone="drawer" style={drawerStyle} zoneRef={drawerRef} />
         </div>
-        {drawerExpanded && (
-          <PanelResizer
-            label="Resize creature drawer"
-            orientation="horizontal"
-            growDirection={-1}
-            getSize={() => sizeFor("drawerHeight")}
-            getBounds={() => boundsFor("drawerHeight")}
-            onResize={resizePanel("drawerHeight")}
-          />
-        )}
-        <Zone zone="drawer" style={drawerStyle} zoneRef={drawerRef} />
       </main>
     </div>
   );
