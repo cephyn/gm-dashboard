@@ -106,6 +106,13 @@ export function DashboardShell() {
     if (panel === "rightWidth") {
       return middleRef.current?.getBoundingClientRect().width || window.innerWidth;
     }
+    if (panel === "drawerHeight") {
+      return (
+        middleRef.current?.getBoundingClientRect().height ||
+        workspaceRef.current?.getBoundingClientRect().height ||
+        window.innerHeight
+      );
+    }
     return workspaceRef.current?.getBoundingClientRect().height || window.innerHeight;
   };
 
