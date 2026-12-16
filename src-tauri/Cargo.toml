@@ -1,6 +1,6 @@
 [package]
 name = "gm-dashboard"
-version = "0.1.0"
+version = "0.1.0" # x-release-please-version
 description = "GM Dashboard desktop application"
 authors = ["you"]
 edition = "2024"
