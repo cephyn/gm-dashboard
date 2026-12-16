@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/cephyn/gm-dashboard/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### Features
+
+* add drawer height calculation to DashboardShell component ([26f4279](https://github.com/cephyn/gm-dashboard/commit/26f4279d819c7f55d40dbfdbb3b667a1d9323983))
+
 ## [0.2.0](https://github.com/cephyn/gm-dashboard/compare/v0.1.0...v0.2.0) (2026-12-16)
 
 
