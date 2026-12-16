@@ -18,7 +18,7 @@
 - Mark icons `aria-hidden="true"`.
 - Use `X` for closing or dismissing panels, dialogs, tabs, and active table tiles. Use `Trash2` for deleting library data or removing cards, timers, entries, and fields.
 - The worktree already has unrelated uncommitted changes in `src/dashboard/reducer.ts`, `src/dashboard/reducer.test.ts`, `src/dashboard/timerMath.ts`, `src/dashboard/timerMath.test.ts`, `src/features/timers/TimerStrip.tsx`, and `src/features/timers/Timers.test.tsx`. Preserve them, and do not include them in a commit. Skip git commit steps for this plan.
-- Windows workspace: use `C:\AppDev\gm-dashboard` as the working directory.
+- Windows workspace: use the repository root as the working directory.
 
 ## Review Focus
 

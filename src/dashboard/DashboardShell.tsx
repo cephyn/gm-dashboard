@@ -140,7 +140,7 @@ export function DashboardShell() {
       : { height: `${panelSizes.topHeight}px`, maxHeight: "40%" };
   const drawerStyle: CSSProperties | undefined =
     drawerExpanded && panelSizes.drawerHeight !== undefined
-      ? { height: `${panelSizes.drawerHeight}px`, maxHeight: "40%" }
+      ? { height: `${panelSizes.drawerHeight}px` }
       : undefined;
 
   return (
@@ -186,18 +186,18 @@ export function DashboardShell() {
             onResize={resizePanel("rightWidth")}
           />
           <Zone zone="right" />
+          {drawerExpanded && (
+            <PanelResizer
+              label="Resize creature drawer"
+              orientation="horizontal"
+              growDirection={-1}
+              getSize={() => sizeFor("drawerHeight")}
+              getBounds={() => boundsFor("drawerHeight")}
+              onResize={resizePanel("drawerHeight")}
+            />
+          )}
+          <Zone zone="drawer" style={drawerStyle} zoneRef={drawerRef} />
         </div>
-        {drawerExpanded && (
-          <PanelResizer
-            label="Resize creature drawer"
-            orientation="horizontal"
-            growDirection={-1}
-            getSize={() => sizeFor("drawerHeight")}
-            getBounds={() => boundsFor("drawerHeight")}
-            onResize={resizePanel("drawerHeight")}
-          />
-        )}
-        <Zone zone="drawer" style={drawerStyle} zoneRef={drawerRef} />
       </main>
     </div>
   );

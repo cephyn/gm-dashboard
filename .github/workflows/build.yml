@@ -4,11 +4,10 @@ on:
   push:
     branches:
       - main
-  pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   prepare:
@@ -21,7 +20,7 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Check version and release state
         id: version
@@ -44,6 +43,8 @@ jobs:
     name: Build ${{ matrix.name }}
     needs: prepare
     runs-on: ${{ matrix.platform }}
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -68,7 +69,7 @@ jobs:
 
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Install Linux system dependencies
         if: startsWith(matrix.platform, 'ubuntu')
@@ -77,18 +78,18 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf xdg-utils
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: lts/*
           cache: npm
 
       - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ startsWith(matrix.platform, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: './src-tauri -> target'
 
@@ -97,7 +98,7 @@ jobs:
 
       - name: Configure Windows signing
         id: windows_signing
-        if: startsWith(matrix.platform, 'windows') && env.HAS_WINDOWS_CERTIFICATE == 'true'
+        if: startsWith(matrix.platform, 'windows') && env.HAS_WINDOWS_CERTIFICATE == 'true' && github.ref == 'refs/heads/main'
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
@@ -122,7 +123,7 @@ jobs:
           "config_arg=--config src-tauri/signing.conf.json" >> $env:GITHUB_OUTPUT
 
       - name: Configure macOS signing
-        if: startsWith(matrix.platform, 'macos') && env.HAS_APPLE_CERTIFICATE == 'true'
+        if: startsWith(matrix.platform, 'macos') && env.HAS_APPLE_CERTIFICATE == 'true' && github.ref == 'refs/heads/main'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -183,7 +184,7 @@ jobs:
         run: printf 'APPLE_SIGNING_IDENTITY=-\n' >> "$GITHUB_ENV"
 
       - name: Configure Linux package signing
-        if: startsWith(matrix.platform, 'ubuntu') && env.HAS_LINUX_GPG_KEY == 'true'
+        if: startsWith(matrix.platform, 'ubuntu') && env.HAS_LINUX_GPG_KEY == 'true' && github.ref == 'refs/heads/main'
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_KEY_ID: ${{ secrets.GPG_KEY_ID }}
@@ -206,7 +207,7 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Build and package app
-        uses: tauri-apps/tauri-action@v1
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:

@@ -22,7 +22,7 @@
 - Ask Replace or Append before changing an existing table or creature library.
 - Table replace keeps active tiles and clears that table's latest result in every workspace.
 - Creature library replace cleans open tabs and tracker links in every workspace.
-- Run commands from `C:\AppDev\gm-dashboard`.
+- Run commands from the repository root.
 
 ## Review Focus
 
