@@ -89,9 +89,13 @@ npm run tauri build
 
 ## CI Builds
 
-GitHub Actions builds and packages the app on Windows, Linux, and macOS. The workflow runs on pushes to `main`, on pull requests, and on manual dispatch. Download the installers from the **Artifacts** section of the workflow run.
+GitHub Actions builds and packages the app on Windows, Linux, and macOS. The build workflow runs on pushes to `main`, on pull requests, and on manual dispatch. Pull requests validate all platforms and upload artifacts without creating a release.
 
-When you push to `main`, the workflow checks the version in `src-tauri/tauri.conf.json`. If no published release exists for `v<version>`, all platform builds upload to a draft release. The workflow publishes the release automatically after every build succeeds. Bump the version in `package.json` and `src-tauri/tauri.conf.json` to create the next release. Pull requests and manual runs upload artifacts without creating a release.
+Merging a PR to `main` also runs Release Please. It reads Conventional Commit messages (`fix:` for patch, `feat:` for minor, and `feat!:` or another `!` type for major) and opens or updates a release PR. Merging the release PR updates the version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`.
+
+The push from the release PR merge triggers the build workflow. The workflow checks the version in `src-tauri/tauri.conf.json`. If no published release exists for `v<version>`, all platform builds upload to a draft release. The workflow publishes the release automatically after every build succeeds, then marks the release PR as tagged. You can still bump the version manually to create a release without a release PR.
+
+Release Please uses `GITHUB_TOKEN` by default. Enable **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** for that token. If branch protection requires CI checks on the release PR, create a token with `contents`, `issues`, and `pull-requests` write access and add it as the `RELEASE_PLEASE_TOKEN` secret.
 
 ## Code Signing
 
