@@ -147,7 +147,7 @@ export function DashboardShell() {
       : { height: `${panelSizes.topHeight}px`, maxHeight: "40%" };
   const drawerStyle: CSSProperties | undefined =
     drawerExpanded && panelSizes.drawerHeight !== undefined
-      ? { height: `${panelSizes.drawerHeight}px` }
+      ? { height: `${panelSizes.drawerHeight}px`, maxHeight: "40%" }
       : undefined;
 
   return (
